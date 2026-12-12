@@ -73,6 +73,9 @@ export type SiteText = {
     mcpReconnect: string;
     claudeLine: string;
     claudeLink: string;
+    /** Round 14 (AC): the line that leads to the hurricane simulator (/hurricane) and its link text. */
+    hurricaneLine: string;
+    hurricaneLink: string;
   };
   help: {
     title: string;
@@ -147,7 +150,7 @@ export type SiteText = {
       widgetNote: string;
     };
   };
-  meta: Record<"homeTitle" | "homeDescription" | "appTitle" | "appDescription" | "helpTitle" | "helpDescription" | "embedTitle" | "ogAlt", string>;
+  meta: Record<"homeTitle" | "homeDescription" | "appTitle" | "appDescription" | "helpTitle" | "helpDescription" | "embedTitle" | "ogAlt" | "hurricaneTitle" | "hurricaneDescription", string>;
 };
 
 /**
@@ -210,6 +213,8 @@ export const SITE_TEXT: Record<Locale, SiteText> = {
       mcpReconnect: MCP_RECONNECT_ZH,
       claudeLine: "这个工具也可以接到 Claude 上，让 Claude 用它计算而不是猜测；做法见",
       claudeLink: "使用说明的最后一节",
+      hurricaneLine: "同样思路的全屏课堂演示：飓风经过时怎样推动海水，飓风走后海水为什么还在打圈，方程、相图和特征值同步变化。",
+      hurricaneLink: "打开飓风与洋流模拟器 →",
     },
     help: {
       title: "使用说明",
@@ -355,6 +360,8 @@ export const SITE_TEXT: Record<Locale, SiteText> = {
       homeDescription: "微分方程课的向量场教学工具：斜率场、相图、平衡点与稳定性、方程类型检测、数值解。",
       appTitle: "交互页面",
       appDescription: "输入一阶方程或平面系统，看斜率场、相图、平衡点和数值解曲线。",
+      hurricaneTitle: "飓风与洋流模拟器",
+      hurricaneDescription: "课堂演示：飓风经过时海水怎样被推动、怎样惯性旋转，方程、相图和特征值同步变化。",
       helpTitle: "使用说明",
       helpDescription: "操作、记号、怎么读结果、已知限制、嵌入到课程网站、连接 Claude。",
       embedTitle: "嵌入页面",
@@ -410,6 +417,8 @@ export const SITE_TEXT: Record<Locale, SiteText> = {
       mcpReconnect: MCP_RECONNECT_EN,
       claudeLine: "The tool can also be connected to Claude so that Claude computes with it instead of guessing; see",
       claudeLink: "the last section of the help page",
+      hurricaneLine: "A full-screen classroom presentation in the same spirit: how a passing hurricane pushes the ocean, and why the water keeps turning in circles after it has gone, with the equation, the phase portrait and the eigenvalues in step.",
+      hurricaneLink: "Open the hurricane and ocean current simulator →",
     },
     help: {
       title: "Help",
@@ -555,6 +564,8 @@ export const SITE_TEXT: Record<Locale, SiteText> = {
       homeDescription: "A vector field teaching tool for differential-equations courses: slope fields, phase portraits, equilibria and stability, equation-type detection, numerical solutions.",
       appTitle: "Interactive page",
       appDescription: "Enter a first-order equation or a planar system and see its slope field, phase portrait, equilibria and numerical solution curves.",
+      hurricaneTitle: "Hurricane & Ocean Current Simulator",
+      hurricaneDescription: "A classroom presentation: how a passing hurricane pushes the ocean and how the water keeps turning, with the equation, phase portrait and eigenvalues in step.",
       helpTitle: "Help",
       helpDescription: "Controls, notation, reading the results, known limits, embedding in a course site, connecting Claude.",
       embedTitle: "Embedded page",

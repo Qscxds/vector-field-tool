@@ -32,6 +32,9 @@ export function HomeContent({ initialLocale }: { initialLocale: Locale | null })
           {T.home.open}
         </Link>
       </p>
+      <p data-hurricane>
+        {T.home.hurricaneLine} <Link href={withLocale("/hurricane", locale)}>{T.home.hurricaneLink}</Link>
+      </p>
 
       <h2>{T.home.examplesHeading}</h2>
       <div className="site-cards">
