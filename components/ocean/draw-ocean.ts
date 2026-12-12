@@ -94,6 +94,8 @@ export type OceanOverlay = {
   arrowPerMs: number;
   arrowPerForce: number;
   showScale: boolean;
+  /** The north arrow's letter (lib/labels ocean.northArrow). */
+  northLabel: string;
   fontPx: number;
   /** Whether the release point and displacement line are shown. */
   showDisplacement: boolean;
@@ -276,11 +278,11 @@ export function drawOceanTop(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  if (o.showScale) drawScaleBar(ctx, w, h, s, o.fontPx);
+  if (o.showScale) drawScaleBar(ctx, w, h, s, o.fontPx, o.northLabel);
 }
 
 /** A scale bar and a north arrow in the lower middle of the view. */
-function drawScaleBar(ctx: CanvasRenderingContext2D, w: number, h: number, pxPerKm: number, fontPx: number): void {
+function drawScaleBar(ctx: CanvasRenderingContext2D, w: number, h: number, pxPerKm: number, fontPx: number, north: string): void {
   const km = niceLength((w * 0.16) / pxPerKm);
   const len = km * pxPerKm;
   const x0 = w / 2 - len / 2;
@@ -306,5 +308,5 @@ function drawScaleBar(ctx: CanvasRenderingContext2D, w: number, h: number, pxPer
   ctx.lineTo(nx + 6, y0 - 8);
   ctx.closePath();
   ctx.fill();
-  ctx.fillText("N", nx, y0 + 4);
+  ctx.fillText(north, nx, y0 + 4);
 }

@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fill, labels, type Locale } from "@/lib/labels";
-import { blendCamera, buoyCamera, particleBoost, STORM_CAMERA, viewBounds, type Camera } from "@/lib/ocean/camera";
+import { approachCamera, closeUpCamera, particleBoost, STORM_CAMERA, viewBounds, type Camera } from "@/lib/ocean/camera";
 import { directionKey, fixed } from "@/lib/ocean/format";
 import { latitudeAt, tiltFor, type GlobeView } from "@/lib/ocean/globe";
 import { advectParticles, createParticles, scatterParticles, type Particles } from "@/lib/ocean/particles";
@@ -89,16 +89,15 @@ function releaseOf(run: PreparedRun): BuoyState {
   return run.buoyAt(0);
 }
 
-/** The close-up's centre: the centre of the k = 0 inertial circle through the release point (independent of k). */
-function closeUpCenter(run: PreparedRun): { x: number; y: number } {
+/** The close-up: the frictionless track from the release over the timeline (independent of k). */
+function closeUpOf(run: PreparedRun, horizon: number, aspect: number): Camera {
   const r = releaseOf(run);
-  const f = run.params.f;
-  if (f === 0) {
-    const m = Math.hypot(r.u, r.v) || 1;
-    return { x: r.x + (30 * r.u) / m, y: r.y + (30 * r.v) / m };
-  }
-  // 3.6 w0 / (i f) = -3.6 i w0 / f.
-  return { x: r.x + (3.6 * r.v) / f, y: r.y - (3.6 * r.u) / f };
+  return closeUpCamera(r.x, r.y, r.u, r.v, run.params.f, horizon, aspect);
+}
+
+/** The hour-6 question is about 30N with k = 0.03: it is asked only while the controls are the scene's own. */
+function questionFits(scene: SceneDef, controls: Controls): boolean {
+  return scene.question !== null && controls.lat === scene.controls.lat && controls.k === scene.controls.k;
 }
 
 export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | null }) {
@@ -276,7 +275,7 @@ export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | 
           break;
         case "q":
         case "Q":
-          if (lv.scene.question) setQuestion((q) => (q === 0 ? 1 : q === 1 ? 2 : 0));
+          if (questionFits(lv.scene, lv.controls)) setQuestion((q) => (q === 0 ? 1 : q === 1 ? 2 : 0));
           break;
         case "z":
         case "Z":
@@ -321,7 +320,7 @@ export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | 
     let raf = 0;
     let last = performance.now();
     let lastSnap = 0;
-    let ghostClock = 0;
+    const ghostClocks = [0, 0, 0];
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const lv = live.current;
@@ -347,7 +346,7 @@ export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | 
         if (ap !== null && prev < ap - 1e-9 && t >= ap) {
           t = ap;
           setPlaying(false);
-          if (lv.scene.question === "velocityPosition") setQuestion(1);
+          if (lv.scene.question === "velocityPosition" && questionFits(lv.scene, lv.controls)) setQuestion(1);
         }
         if (t >= lv.to) {
           t = lv.to;
@@ -365,9 +364,9 @@ export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | 
         if (lp && (lp.k !== run.params.k || lp.f !== run.params.f)) {
           g.push({ ...lp });
           if (g.length > 28) g.shift();
-        } else if (g.length && now - ghostClock > 60) {
+        } else if (g.length && now - (ghostClocks[i] ?? 0) > 60) {
           g.shift();
-          ghostClock = now;
+          ghostClocks[i] = now;
         }
         lastParamsRef.current[i] = { ...run.params };
       });
@@ -384,11 +383,9 @@ export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | 
 
         // Camera: smooth approach to the target (log scale), the overview or the close-up.
         const closeUp = lv.scene.layout === "compare" || lv.zoom;
-        const c = closeUpCenter(run);
-        const target = closeUp ? buoyCamera(c.x, c.y) : STORM_CAMERA;
+        const target = closeUp ? closeUpOf(run, lv.to, w / h) : STORM_CAMERA;
         let cam = camsRef.current[i] ?? target;
-        const a = 1 - Math.exp(-dt / 0.42);
-        cam = blendCamera(cam, target, a);
+        cam = approachCamera(cam, target, 1 - Math.exp(-dt / 0.42));
         const scaleGap = Math.abs(Math.log(cam.halfWidth / target.halfWidth));
         const centerGap = Math.hypot(cam.cx - target.cx, cam.cy - target.cy) / target.halfWidth;
         if (scaleGap < 0.004 && centerGap < 0.003) cam = target;
@@ -403,9 +400,10 @@ export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | 
         run.fieldAt(t, field);
         let ps = particlesRef.current[i];
         const bounds = viewBounds(cam, w, h);
-        if (!ps) {
-          const n = Math.round(Math.min(9000, Math.max(1500, (w * h) / 140)));
-          ps = particlesRef.current[i] = createParticles(n, 7919 * (i + 1));
+        const wanted = Math.round(Math.min(9000, Math.max(1500, (w * h) / 140)));
+        if (!ps || (trail.resized && Math.abs(wanted - ps.n) > 0.2 * ps.n)) {
+          // A new window size (full screen) gets the density of a fresh start.
+          ps = particlesRef.current[i] = createParticles(wanted, 7919 * (i + 1));
           scatterParticles(ps, bounds);
         }
         if (zooming) {
@@ -462,6 +460,7 @@ export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | 
           arrowPerMs: Math.min(w, h) * 0.13,
           arrowPerForce: Math.min(w, h) * 0.05,
           showScale: true,
+          northLabel: lv.L.northArrow,
           fontPx: lv.fontPx,
           showDisplacement: t > 0,
         });
@@ -816,7 +815,7 @@ export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | 
                 <div className="hs-presets">
                   {LAT_PRESETS.map((p) => (
                     <button key={p} type="button" className="hs-btn" aria-pressed={controls.lat === p} onMouseDown={(e) => e.preventDefault()} onClick={() => setLat(p)}>
-                      {p === 0 ? "0°" : `${Math.abs(p)}°${p > 0 ? "N" : "S"}`}
+                      {p === 0 ? "0°" : fill(p > 0 ? L.latButtonNorth : L.latButtonSouth, { v: Math.abs(p) })}
                     </button>
                   ))}
                 </div>
@@ -854,11 +853,11 @@ export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | 
             <div>{L[SCENE_KEYS[titleCard.id][1]]}</div>
           </div>
         )}
-        {question > 0 && scene.question && (
+        {question > 0 && scene.question && questionFits(scene, controls) && (
           <QuestionCard L={L} id={scene.question} answer={question === 2} onReveal={() => setQuestion(2)} onClose={() => setQuestion(0)} />
         )}
         {help && <HelpPanel L={L} onClose={() => setHelp(false)} />}
-        <div className="hs-overlay hs-veil" style={{ opacity: veil ? 1 : 0 }} />
+        <div className="hs-overlay hs-veil" style={{ opacity: veil ? 1 : 0, transition: veil ? "none" : undefined }} />
       </div>
     </div>
   );

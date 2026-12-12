@@ -410,6 +410,8 @@ export function Timeline({
         (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
         onScrubEnd();
       }}
+      onPointerCancel={onScrubEnd}
+      onLostPointerCapture={onScrubEnd}
     >
       <div className="hs-track-bar">
         {segs.map((s, i) => (
