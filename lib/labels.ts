@@ -379,6 +379,9 @@ export type OceanLabelKey =
   | "latNorth"
   | "latSouth"
   | "latEquator"
+  | "latButtonNorth"
+  | "latButtonSouth"
+  | "northArrow"
   | "eqTitle"
   | "eqNonhomogeneous"
   | "eqHomogeneous"
@@ -1418,6 +1421,9 @@ export const LABELS: Record<Locale, LabelTable> = {
       latNorth: "北纬 {v}°",
       latSouth: "南纬 {v}°",
       latEquator: "0°（赤道）",
+      latButtonNorth: "北 {v}°",
+      latButtonSouth: "南 {v}°",
+      northArrow: "北",
       eqTitle: "浮标的方程",
       eqNonhomogeneous: "非齐次：风的推力 F(t) 驱动海水",
       eqHomogeneous: "齐次：没有推力，海水靠惯性运动",
@@ -1497,7 +1503,7 @@ export const LABELS: Record<Locale, LabelTable> = {
       helpQuestion: "提问，再按一次显示答案",
       helpZoom: "近景 / 全景",
       helpFlip: "切换南北半球",
-      helpSweep: "k 从 0 扫到 0.15 再回来",
+      helpSweep: "把 k 扫到 0.15；k 已经较大时扫回 0",
       helpStep: "后退 / 前进 1 小时（Shift：6 小时）",
       helpRate: "减速 / 加速",
       helpEsc: "关闭面板",
@@ -2306,6 +2312,9 @@ export const LABELS: Record<Locale, LabelTable> = {
       latNorth: "{v}° N",
       latSouth: "{v}° S",
       latEquator: "0° (equator)",
+      latButtonNorth: "{v}°N",
+      latButtonSouth: "{v}°S",
+      northArrow: "N",
       eqTitle: "The buoy's equation",
       eqNonhomogeneous: "Nonhomogeneous: the wind's push F(t) drives the water",
       eqHomogeneous: "Homogeneous: no push, the water moves on by itself",
@@ -2385,7 +2394,7 @@ export const LABELS: Record<Locale, LabelTable> = {
       helpQuestion: "Question, then answer",
       helpZoom: "Close-up / overview",
       helpFlip: "Flip the hemisphere (N ↔ S)",
-      helpSweep: "Sweep k from 0 to 0.15 and back",
+      helpSweep: "Sweep k up to 0.15, or back to 0 when k is already large",
       helpStep: "Step 1 h back / forward (Shift: 6 h)",
       helpRate: "Slower / faster",
       helpEsc: "Close a panel",
