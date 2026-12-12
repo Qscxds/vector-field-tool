@@ -305,6 +305,173 @@ export type SeriesLabelKey =
   | "prepDivided"
   | "prepJoin";
 
+/** Round 14: the hurricane and ocean-current simulator (/hurricane). */
+export type OceanLabelKey =
+  | "title"
+  | "realWorld"
+  | "mathWorld"
+  | "switchLanguage"
+  | "shortcutsButton"
+  | "fullscreenButton"
+  | "backHome"
+  | "sceneBefore"
+  | "sceneBeforeSub"
+  | "sceneDuring"
+  | "sceneDuringSub"
+  | "sceneAfter"
+  | "sceneAfterSub"
+  | "sceneNoFriction"
+  | "sceneNoFrictionSub"
+  | "sceneFriction"
+  | "sceneFrictionSub"
+  | "sceneHemispheres"
+  | "sceneHemispheresSub"
+  | "sceneLatitudes"
+  | "sceneLatitudesSub"
+  | "sceneEigen"
+  | "sceneEigenSub"
+  | "sceneFrictionCompare"
+  | "sceneFrictionCompareSub"
+  | "shortBefore"
+  | "shortDuring"
+  | "shortAfter"
+  | "shortNoFriction"
+  | "shortFriction"
+  | "shortHemispheres"
+  | "shortLatitudes"
+  | "shortEigen"
+  | "shortFrictionCompare"
+  | "phaseBefore"
+  | "phaseDuring"
+  | "phaseAfter"
+  | "phaseFree"
+  | "timeNoteStorm"
+  | "timeNoteFree"
+  | "paused"
+  | "pausedParticles"
+  | "readEast"
+  | "readNorth"
+  | "readSpeed"
+  | "readHeading"
+  | "readEastDisp"
+  | "readNorthDisp"
+  | "readDispSinceStop"
+  | "readDispSinceArrive"
+  | "readDispFree"
+  | "readForce"
+  | "readForceNone"
+  | "compass"
+  | "toward"
+  | "calm"
+  | "legendSpeed"
+  | "legendBoost"
+  | "legendTrue"
+  | "legendVelocity"
+  | "legendForce"
+  | "legendTrack"
+  | "releaseLabel"
+  | "stormLabel"
+  | "stormAway"
+  | "stormInfo"
+  | "velocityArrow"
+  | "forceArrow"
+  | "globeHint"
+  | "latNorth"
+  | "latSouth"
+  | "latEquator"
+  | "eqTitle"
+  | "eqNonhomogeneous"
+  | "eqHomogeneous"
+  | "eqRest"
+  | "eqUnits"
+  | "eqMatrix"
+  | "eqCompareTitle"
+  | "phaseTitle"
+  | "phaseAxisU"
+  | "phaseAxisV"
+  | "phaseNote"
+  | "phaseNoteForced"
+  | "phaseNoteCompare"
+  | "complexTitle"
+  | "complexStable"
+  | "complexUnstable"
+  | "complexRe"
+  | "complexIm"
+  | "classTitle"
+  | "kindSpiralSink"
+  | "kindSpiralSource"
+  | "kindCenter"
+  | "kindStarSink"
+  | "kindStarSource"
+  | "kindFrozen"
+  | "detailSpiralSink"
+  | "detailSpiralSource"
+  | "detailCenter"
+  | "detailStarSink"
+  | "detailStarSource"
+  | "detailFrozen"
+  | "rotClockwise"
+  | "rotCounterclockwise"
+  | "rotNone"
+  | "periodText"
+  | "noPeriod"
+  | "halfLifeText"
+  | "constantSpeed"
+  | "chartTitle"
+  | "chartU"
+  | "chartV"
+  | "chartSpeed"
+  | "chartAxisT"
+  | "play"
+  | "pause"
+  | "reset"
+  | "rateLabel"
+  | "slower"
+  | "faster"
+  | "kLabel"
+  | "latLabel"
+  | "zoomIn"
+  | "zoomOut"
+  | "flip"
+  | "sweep"
+  | "controlsHint"
+  | "markArrive"
+  | "markStop"
+  | "markHour6"
+  | "compareTurns"
+  | "compareSpeedNow"
+  | "qLabel"
+  | "qVelocityPosition"
+  | "aVelocityPosition"
+  | "qSameEigenvalues"
+  | "aSameEigenvalues"
+  | "qLoops"
+  | "aLoops"
+  | "qReveal"
+  | "qHide"
+  | "helpTitle"
+  | "helpScenes"
+  | "helpSpace"
+  | "helpReset"
+  | "helpFull"
+  | "helpHide"
+  | "helpQuestion"
+  | "helpZoom"
+  | "helpFlip"
+  | "helpSweep"
+  | "helpStep"
+  | "helpRate"
+  | "helpEsc"
+  | "modelNote"
+  | "dirN"
+  | "dirNE"
+  | "dirE"
+  | "dirSE"
+  | "dirS"
+  | "dirSW"
+  | "dirW"
+  | "dirNW";
+
 export type LabelTable = {
   classification: Record<Classification, string>;
   /**
@@ -452,6 +619,8 @@ export type LabelTable = {
   series: Record<SeriesLabelKey, string>;
   /** Round 13: the eigenvalue panel, the snapping hints and the eigen overlay; some placeholders take formulas (fillFormula). */
   eigen: Record<EigenLabelKey, string>;
+  /** Round 14: the hurricane and ocean-current simulator. */
+  ocean: Record<OceanLabelKey, string>;
 };
 
 export const LABELS: Record<Locale, LabelTable> = {
@@ -1176,6 +1345,172 @@ export const LABELS: Record<Locale, LabelTable> = {
       legendRotation: "Re ξ、Im ξ 与旋转方向",
       switchHint: "特征值与特征方向：在下面列出特征值和特征向量，在画面上画出特征方向，鼠标靠近时自动贴靠。",
     },
+    ocean: {
+      title: "飓风与洋流模拟器",
+      realWorld: "真实世界模拟",
+      mathWorld: "数学模拟",
+      switchLanguage: "English",
+      shortcutsButton: "快捷键 (?)",
+      fullscreenButton: "全屏 (F)",
+      backHome: "向量场工具",
+      sceneBefore: "飓风到来前",
+      sceneBeforeSub: "平静的海面：u = v = 0",
+      sceneDuring: "飓风经过",
+      sceneDuringSub: "风推动海水：非齐次方程",
+      sceneAfter: "飓风离开",
+      sceneAfterSub: "外力消失：海水继续旋转并逐渐减速（齐次方程）",
+      sceneNoFriction: "无阻力运动",
+      sceneNoFrictionSub: "k = 0：中心，速度永远不变",
+      sceneFriction: "有阻力运动",
+      sceneFrictionSub: "k > 0：螺旋汇，速度逐渐衰减",
+      sceneHemispheres: "北半球与南半球对比",
+      sceneHemispheresSub: "实验 B：速度相同、周期相同，旋转方向相反",
+      sceneLatitudes: "三个纬度同时释放",
+      sceneLatitudesSub: "实验 C：15° N、30° N、60° N 的浮标同时释放",
+      sceneEigen: "特征值与稳定性",
+      sceneEigenSub: "拖动 k：特征值向左移动，圆变成螺旋",
+      sceneFrictionCompare: "有阻力与无阻力对比",
+      sceneFrictionCompareSub: "实验 A：k = 0 对比 k > 0",
+      shortBefore: "到来前",
+      shortDuring: "经过",
+      shortAfter: "离开",
+      shortNoFriction: "无阻力",
+      shortFriction: "有阻力",
+      shortHemispheres: "南北半球",
+      shortLatitudes: "多纬度",
+      shortEigen: "特征值",
+      shortFrictionCompare: "阻力对比",
+      phaseBefore: "飓风到来前",
+      phaseDuring: "飓风经过中",
+      phaseAfter: "飓风离开后",
+      phaseFree: "飓风离开后的惯性运动",
+      timeNoteStorm: "t = 0：浮标处的风停止",
+      timeNoteFree: "t = 0：飓风刚离开；u = 1 m/s，v = 0",
+      paused: "已暂停",
+      pausedParticles: "已暂停：粒子显示此刻的洋流",
+      readEast: "向东速度 u",
+      readNorth: "向北速度 v",
+      readSpeed: "速度大小",
+      readHeading: "运动方向",
+      readEastDisp: "向东位移",
+      readNorthDisp: "向北位移",
+      readDispSinceStop: "从 t = 0（风停）算起",
+      readDispSinceArrive: "从风到达浮标算起",
+      readDispFree: "从 t = 0 算起",
+      readForce: "风的推力 F",
+      readForceNone: "F = 0",
+      compass: "北|北东北|东北|东东北|东|东东南|东南|南东南|南|南西南|西南|西西南|西|西西北|西北|北西北",
+      toward: "朝{dir}（{deg}°）",
+      calm: "静止",
+      legendSpeed: "洋流速度 (m/s)",
+      legendBoost: "粒子以海水 {b} 倍的速度绘制",
+      legendTrue: "粒子随海水漂流",
+      legendVelocity: "速度",
+      legendForce: "风的推力 F",
+      legendTrack: "浮标轨迹",
+      releaseLabel: "t = 0",
+      stormLabel: "飓风 · 风速 {v} m/s",
+      stormAway: "飓风距此 {d} km",
+      stormInfo: "飓风：风速 {v} m/s，以 {s} km/h 向{dir}移动",
+      velocityArrow: "速度",
+      forceArrow: "F",
+      globeHint: "点击或拖动选择纬度",
+      latNorth: "北纬 {v}°",
+      latSouth: "南纬 {v}°",
+      latEquator: "0°（赤道）",
+      eqTitle: "浮标的方程",
+      eqNonhomogeneous: "非齐次：风的推力 F(t) 驱动海水",
+      eqHomogeneous: "齐次：没有推力，海水靠惯性运动",
+      eqRest: "u = v = 0：海面静止，风到达之前一直静止",
+      eqUnits: "u, v 单位 m/s · t 单位小时 · f, k 单位 1/h · F 单位 (m/s)/h",
+      eqMatrix: "矩阵形式",
+      eqCompareTitle: "每个窗口：同一个齐次方程",
+      phaseTitle: "速度相图",
+      phaseAxisU: "u（向东，m/s）",
+      phaseAxisV: "v（向北，m/s）",
+      phaseNote: "箭头：向量场 · 青色：解曲线 · 橙色：浮标",
+      phaseNoteForced: "箭头包含此刻的推力 F(t)",
+      phaseNoteCompare: "每种颜色：一个窗口的速度",
+      complexTitle: "复平面上的特征值 λ",
+      complexStable: "稳定  Re λ < 0",
+      complexUnstable: "不稳定",
+      complexRe: "Re λ = −k (1/h)",
+      complexIm: "Im λ = ±f (1/h)",
+      classTitle: "分类",
+      kindSpiralSink: "螺旋汇（稳定焦点）",
+      kindSpiralSource: "螺旋源（不稳定焦点）",
+      kindCenter: "中心",
+      kindStarSink: "稳定星形结点",
+      kindStarSource: "不稳定星形结点",
+      kindFrozen: "每个速度都是平衡点",
+      detailSpiralSink: "圆收缩成螺旋，趋向 u = v = 0",
+      detailSpiralSource: "螺旋向外扩张",
+      detailCenter: "闭合的圆：海水以不变的速度永远旋转",
+      detailStarSink: "没有旋转（f = 0）：速度沿直线衰减",
+      detailStarSource: "没有旋转：速度沿直线增长",
+      detailFrozen: "没有阻力也没有旋转：什么都不变",
+      rotClockwise: "顺时针旋转",
+      rotCounterclockwise: "逆时针旋转",
+      rotNone: "没有惯性旋转",
+      periodText: "周期 T = 2π/|f| = {T} h",
+      noPeriod: "f = 0：没有有限周期",
+      halfLifeText: "速度每 ln 2 / k = {h} h 减半",
+      constantSpeed: "k = 0：速度永远不变",
+      chartTitle: "速度随时间变化",
+      chartU: "u（向东）",
+      chartV: "v（向北）",
+      chartSpeed: "速度大小",
+      chartAxisT: "t (h)",
+      play: "播放",
+      pause: "暂停",
+      reset: "重置 (R)",
+      rateLabel: "每秒 {r} h",
+      slower: "减速 ([)",
+      faster: "加速 (])",
+      kLabel: "阻力系数 k",
+      latLabel: "纬度 φ",
+      zoomIn: "近景 (Z)",
+      zoomOut: "全景 (Z)",
+      flip: "北 ↔ 南 (N)",
+      sweep: "扫动 k (K)",
+      controlsHint: "按 H 显示控制栏",
+      markArrive: "风到达",
+      markStop: "风停止",
+      markHour6: "第 6 小时",
+      compareTurns: "{n} 圈",
+      compareSpeedNow: "速度 {s} m/s",
+      qLabel: "向全班提问",
+      qVelocityPosition: "为什么浮标在出发点的东南方，而它的速度却指向正南？",
+      aVelocityPosition: "速度表示海水此刻往哪里走；位置是到目前为止所有速度的累积：x(t) = x(0) + 3.6 ∫ u dt，y(t) = y(0) + 3.6 ∫ v dt（km，t 以小时计）。从 t = 0 起，速度从正东顺时针转到正南，所以浮标先向东走，再弯向南。相图画的是速度 (u, v)，地图画的是位置 (x, y)：同一个解的两种图像。",
+      qSameEigenvalues: "如果特征值相同，为什么旋转方向会改变？",
+      aSameEigenvalues: "两个半球的特征值集合 {−k + |f| i, −k − |f| i} 相同，但矩阵不同：f 变号，特征向量 (1, i) 在一个半球属于 −k + |f| i，在另一个半球属于 −k − |f| i（看复平面上的标签互换）。令 w = u + i v，方程是 w′ = −(k + i f) w，所以 w = w₀ e^(−kt) e^(−i f t)：决定顺时针还是逆时针的是 f 的符号，而不是特征值集合。",
+      qLoops: "哪个浮标转的圈最多？为什么它的圆最小？",
+      aLoops: "周期 T = 2π/|f|，f = 2Ω sin φ，纬度越高转得越快：72 小时内 60° N 的浮标约转 5.2 圈，30° N 约 3.0 圈，15° N 约 1.6 圈。圆的半径是 3.6 × 速度 / |f| km：转得越快，圆越小。",
+      qReveal: "显示答案 (Q)",
+      qHide: "关闭 (Esc)",
+      helpTitle: "键盘快捷键",
+      helpScenes: "场景",
+      helpSpace: "暂停 / 继续",
+      helpReset: "重置当前场景",
+      helpFull: "全屏",
+      helpHide: "隐藏 / 显示控制栏",
+      helpQuestion: "提问，再按一次显示答案",
+      helpZoom: "近景 / 全景",
+      helpFlip: "切换南北半球",
+      helpSweep: "k 从 0 扫到 0.15 再回来",
+      helpStep: "后退 / 前进 1 小时（Shift：6 小时）",
+      helpRate: "减速 / 加速",
+      helpEsc: "关闭面板",
+      modelNote: "模型：f 平面上的海洋混合层（约 56 m 深），受移动涡旋的风应力推动（距风眼 40 km 处风速 50 m/s，300 km 以外严格为零）；地图上每一点都满足浮标的方程，各自受各自的推力。飓风的路径和强度经过选择，使北纬 30°、k = 0.03 /h 时浮标离开飓风时 u = 1 m/s、v = 0。浮标的位置是观测点速度的积分。",
+      dirN: "北",
+      dirNE: "东北",
+      dirE: "东",
+      dirSE: "东南",
+      dirS: "南",
+      dirSW: "西南",
+      dirW: "西",
+      dirNW: "西北",
+    },
   },
   en: {
     classification: {
@@ -1897,6 +2232,172 @@ export const LABELS: Record<Locale, LabelTable> = {
       legendEigenLine: "straight-line solution (linear)",
       legendRotation: "Re ξ, Im ξ and the sense of rotation",
       switchHint: "Eigenvalues and eigen-directions: lists the eigenvalues and eigenvectors below, draws the eigen-directions in the picture, and snaps the pointer to them.",
+    },
+    ocean: {
+      title: "Hurricane & Ocean Current Simulator",
+      realWorld: "Real World Simulation",
+      mathWorld: "Mathematical Simulation",
+      switchLanguage: "中文",
+      shortcutsButton: "Shortcuts (?)",
+      fullscreenButton: "Full screen (F)",
+      backHome: "Vector field tool",
+      sceneBefore: "Before the hurricane",
+      sceneBeforeSub: "A calm sea: u = v = 0",
+      sceneDuring: "The hurricane passes",
+      sceneDuringSub: "The wind pushes the water: a nonhomogeneous equation",
+      sceneAfter: "The hurricane leaves",
+      sceneAfterSub: "No more push: the water keeps turning and slows down (homogeneous)",
+      sceneNoFriction: "Motion without friction",
+      sceneNoFrictionSub: "k = 0: a center, the speed never changes",
+      sceneFriction: "Motion with friction",
+      sceneFrictionSub: "k > 0: a spiral sink, the speed decays",
+      sceneHemispheres: "Northern vs. Southern Hemisphere",
+      sceneHemispheresSub: "Experiment B: same speed and period, opposite turning",
+      sceneLatitudes: "Three latitudes at once",
+      sceneLatitudesSub: "Experiment C: buoys at 15° N, 30° N and 60° N released together",
+      sceneEigen: "Eigenvalues and stability",
+      sceneEigenSub: "Drag k: the eigenvalues move left, the circle becomes a spiral",
+      sceneFrictionCompare: "Friction vs. no friction",
+      sceneFrictionCompareSub: "Experiment A: k = 0 against k > 0",
+      shortBefore: "Before",
+      shortDuring: "Passing",
+      shortAfter: "After",
+      shortNoFriction: "k = 0",
+      shortFriction: "k > 0",
+      shortHemispheres: "N vs S",
+      shortLatitudes: "Latitudes",
+      shortEigen: "Eigenvalues",
+      shortFrictionCompare: "k = 0 vs k > 0",
+      phaseBefore: "Before the hurricane",
+      phaseDuring: "Hurricane passing",
+      phaseAfter: "After the hurricane",
+      phaseFree: "Inertial motion after the hurricane",
+      timeNoteStorm: "t = 0: the wind stops at the buoy",
+      timeNoteFree: "t = 0: the hurricane has just left; u = 1 m/s, v = 0",
+      paused: "Paused",
+      pausedParticles: "Paused: the particles show the current at this instant",
+      readEast: "Eastward velocity u",
+      readNorth: "Northward velocity v",
+      readSpeed: "Speed",
+      readHeading: "Heading",
+      readEastDisp: "Eastward displacement",
+      readNorthDisp: "Northward displacement",
+      readDispSinceStop: "since t = 0 (the wind stopped)",
+      readDispSinceArrive: "since the wind reached the buoy",
+      readDispFree: "since t = 0",
+      readForce: "Wind push F",
+      readForceNone: "F = 0",
+      compass: "N|NNE|NE|ENE|E|ESE|SE|SSE|S|SSW|SW|WSW|W|WNW|NW|NNW",
+      toward: "toward {dir} ({deg}°)",
+      calm: "at rest",
+      legendSpeed: "Current speed (m/s)",
+      legendBoost: "particles drawn {b}× faster than the water",
+      legendTrue: "particles drift with the water",
+      legendVelocity: "velocity",
+      legendForce: "wind push F",
+      legendTrack: "buoy track",
+      releaseLabel: "t = 0",
+      stormLabel: "Hurricane · {v} m/s winds",
+      stormAway: "Hurricane {d} km away",
+      stormInfo: "Hurricane: {v} m/s winds, moving {dir} at {s} km/h",
+      velocityArrow: "velocity",
+      forceArrow: "F",
+      globeHint: "click or drag to choose",
+      latNorth: "{v}° N",
+      latSouth: "{v}° S",
+      latEquator: "0° (equator)",
+      eqTitle: "The buoy's equation",
+      eqNonhomogeneous: "Nonhomogeneous: the wind's push F(t) drives the water",
+      eqHomogeneous: "Homogeneous: no push, the water moves on by itself",
+      eqRest: "u = v = 0: the sea is at rest, and stays at rest until the wind arrives",
+      eqUnits: "u, v in m/s · t in hours · f, k in 1/h · F in (m/s)/h",
+      eqMatrix: "matrix form",
+      eqCompareTitle: "Every window: the same homogeneous equation",
+      phaseTitle: "Velocity phase portrait",
+      phaseAxisU: "u (east, m/s)",
+      phaseAxisV: "v (north, m/s)",
+      phaseNote: "arrows: vector field · cyan: solutions · orange: the buoy",
+      phaseNoteForced: "the arrows include the push F(t) at this instant",
+      phaseNoteCompare: "each colour: one window's velocity",
+      complexTitle: "Eigenvalues λ in the complex plane",
+      complexStable: "stable  Re λ < 0",
+      complexUnstable: "unstable",
+      complexRe: "Re λ = −k (1/h)",
+      complexIm: "Im λ = ±f (1/h)",
+      classTitle: "Classification",
+      kindSpiralSink: "Spiral sink (stable focus)",
+      kindSpiralSource: "Spiral source (unstable focus)",
+      kindCenter: "Center",
+      kindStarSink: "Stable star node",
+      kindStarSource: "Unstable star node",
+      kindFrozen: "Every velocity is an equilibrium",
+      detailSpiralSink: "circles shrink into a spiral toward u = v = 0",
+      detailSpiralSource: "spirals grow outward",
+      detailCenter: "closed circles: the water turns forever at the same speed",
+      detailStarSink: "no turning (f = 0): the velocity shrinks along a straight line",
+      detailStarSource: "no turning: the velocity grows along a straight line",
+      detailFrozen: "no friction and no turning: nothing changes",
+      rotClockwise: "turns clockwise",
+      rotCounterclockwise: "turns counterclockwise",
+      rotNone: "no inertial rotation",
+      periodText: "period T = 2π/|f| = {T} h",
+      noPeriod: "f = 0: no finite period",
+      halfLifeText: "speed halves every ln 2 / k = {h} h",
+      constantSpeed: "k = 0: the speed never changes",
+      chartTitle: "Velocity vs. time",
+      chartU: "u (east)",
+      chartV: "v (north)",
+      chartSpeed: "speed",
+      chartAxisT: "t (h)",
+      play: "Play",
+      pause: "Pause",
+      reset: "Reset (R)",
+      rateLabel: "{r} h per second",
+      slower: "Slower ([)",
+      faster: "Faster (])",
+      kLabel: "Friction k",
+      latLabel: "Latitude φ",
+      zoomIn: "Close-up (Z)",
+      zoomOut: "Overview (Z)",
+      flip: "N ↔ S (N)",
+      sweep: "Sweep k (K)",
+      controlsHint: "H: show the controls",
+      markArrive: "wind arrives",
+      markStop: "wind stops",
+      markHour6: "hour 6",
+      compareTurns: "{n} turns",
+      compareSpeedNow: "speed {s} m/s",
+      qLabel: "Question for the class",
+      qVelocityPosition: "Why is the buoy southeast of its starting point, while its velocity is pointing south?",
+      aVelocityPosition: "Velocity says where the water is going now; the position adds up every velocity so far: x(t) = x(0) + 3.6 ∫ u dt, y(t) = y(0) + 3.6 ∫ v dt (km, with t in hours). Since t = 0 the velocity has turned clockwise from east to south, so the buoy first went east and then curved south. The phase portrait shows the velocity (u, v); the map shows the position (x, y): two different pictures of the same solution.",
+      qSameEigenvalues: "If the eigenvalues are the same, why does the direction of rotation change?",
+      aSameEigenvalues: "The set {−k + |f| i, −k − |f| i} is the same in both hemispheres, but the matrix is not: f changes sign, so the eigenvector (1, i) belongs to −k + |f| i in one hemisphere and to −k − |f| i in the other (watch the labels swap in the complex plane). With w = u + i v the equation is w′ = −(k + i f) w, so w = w₀ e^(−kt) e^(−i f t): the sign of f, not the set of eigenvalues, decides clockwise or counterclockwise.",
+      qLoops: "Which buoy completes the most turns, and why are its circles the smallest?",
+      aLoops: "The period is T = 2π/|f| with f = 2Ω sin φ, so the higher the latitude, the faster the turning: in 72 h the 60° N buoy turns about 5.2 times, the 30° N one 3.0 times, the 15° N one 1.6 times. A circle's radius is 3.6 × speed / |f| km: the faster the turning, the smaller the circle.",
+      qReveal: "Show the answer (Q)",
+      qHide: "Close (Esc)",
+      helpTitle: "Keyboard shortcuts",
+      helpScenes: "Scenes",
+      helpSpace: "Pause / continue",
+      helpReset: "Reset the scene",
+      helpFull: "Full screen",
+      helpHide: "Hide / show the controls",
+      helpQuestion: "Question, then answer",
+      helpZoom: "Close-up / overview",
+      helpFlip: "Flip the hemisphere (N ↔ S)",
+      helpSweep: "Sweep k from 0 to 0.15 and back",
+      helpStep: "Step 1 h back / forward (Shift: 6 h)",
+      helpRate: "Slower / faster",
+      helpEsc: "Close a panel",
+      modelNote: "Model: the ocean's mixed layer (about 56 m deep) on an f-plane, pushed by the stress of a moving vortex (50 m/s winds at 40 km from the eye, exactly zero beyond 300 km); every point of the map obeys the buoy's equation with its own push. The storm's track and strength are chosen so that at 30° N with k = 0.03 /h the buoy leaves the storm with u = 1 m/s, v = 0. The buoy's position is the integral of the velocity at the observation point.",
+      dirN: "north",
+      dirNE: "northeast",
+      dirE: "east",
+      dirSE: "southeast",
+      dirS: "south",
+      dirSW: "southwest",
+      dirW: "west",
+      dirNW: "northwest",
     },
   },
 };
