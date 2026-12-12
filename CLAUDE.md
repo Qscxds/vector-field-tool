@@ -45,7 +45,9 @@ eigenvalues", the tools' exact eigen block and `showEigen`; widget z-2. The two 
 of round 13 (all findings fixed): letters (ξ / η, never v = x' or a student's parameter), Re ξ / Im ξ
 of a linearization share one factor, a center that only rounding made is not certified, per-surface
 notes, no exact reading during a server render or for a field with t, a checkpoint inside lib/series'
-qpMul, stale snap state, the homoclinic loop cut halfway.
+qpMul, stale snap state, the homoclinic loop cut halfway. Round 14 (AC, 2026-12-11): the Hurricane &
+Ocean Current Simulator, a full-screen classroom presentation at /hurricane (lib/ocean +
+components/ocean; nothing else changed, widget still z-2).
 Repository: <https://github.com/Qscxds/vector-field-tool>.
 
 The consolidated current engineering record is `docs/ENGINEERING-RECORD.md`: architecture, the
@@ -303,6 +305,37 @@ then-current status; use the current section for superseding decisions. Widget v
   and the initial values; the result under the pictures), `components/SeriesChart.tsx`
   (drawTimeSeries with no kept curves and the new optional `extras` / `bands`, absent everywhere
   else so the widget is pixel-identical), `components/MathText.tsx` (formulas as HTML).
+- `lib/ocean/` (round 14, pure like lib/core and in lib/architecture.test.ts's PURE_DIRS, OUTSIDE the
+  frozen kernel; seeded mulberry32, no Math.random, no clock) the Hurricane & Ocean Current
+  Simulator's physics. A slab mixed layer on an f-plane: u' = f v - k u + Fx(t), v' = -f u - k v +
+  Fy(t), t in hours, u, v in m/s, f, k in 1/h, positions in km (3.6 km/h per m/s), complex form
+  w = u + i v, eigenvalues -k +- f i with eigenvectors (1, i) / (1, -i). `physics` (OMEGA 0.262516 rad/h,
+  `coriolis` exactly 0 at the equator, `classifyFlow` spiralSink / spiralSource / center / starSink /
+  starSource / frozen with rotation, period, half-life; the exponential integrator `stepCoefficients`
+  / `forcedStep`, EXACT for forcing linear over a step, phi1 / psi by a 14-term series below |z| 0.1;
+  closed forms `freeVelocity` / `freeDisplacement`), `storm` (modified Rankine vortex vmax 50 m/s,
+  rmax 40 km, decay 0.6, cosine taper 170 -> 300 km, EXACTLY zero beyond r2, inflow 20 deg + half the
+  translation, wind stress rho_a Cd |W| W / (rho_w H); `calibrateStorm` rotates and scales the storm
+  by one complex division so that at 30N, k = 0.03 the buoy leaves at t = 0 with exactly u = 1, v = 0:
+  heading 125 deg (NW), strength 0.891; that makes the user's hour-6 table exact: u -0.004, v -0.835,
+  speed 0.835 m/s, displacement 12.86 / -12.29 km since t = 0), `run` (the 65 x 51 GRID at 12.5 km,
+  `forcingTable` once per storm, `integrateField` per (k, f), `sampleField` / `velocityAt`, the buoy
+  as a FIXED (Eulerian) point whose forcing depends on t only, positions integrated from velocity),
+  `simulation` (`prepareRun(spec)` -> buoyAt / fieldAt / phaseAt; the southern hemisphere is an EXACT
+  mirror y -> -y, v -> -v; free runs start at t = 0 from w0 = 1 and the default run's wake field),
+  `particles` (advection with inline bilinear sampling, rebirth, 12 speed colour buckets), `camera`
+  (`particleBoost` = max(1, halfWidth / 55): true speed in the buoy close-up, the factor printed in the
+  legend), `scenes` (the nine presentation scenes on keys 1-9: before / during / after / noFriction /
+  friction / hemispheres / latitudes / eigen / frictionCompare, each with start, auto-pause, rate,
+  camera, question, and the runs it compares), `globe`, `format`. Tests derive every expectation by
+  hand (the period table, the hour-6 table from the closed form, exactness of the integrator).
+  `components/ocean/` (browser only): `HurricaneSimulator.tsx` (the 16:9 stage, ONE clock in a rAF
+  loop driving every canvas, React panels from a 10 Hz snapshot, the keyboard: 1-9, Space, R, F, H,
+  Q, Z, N, K, arrows, [ ], ?, Esc; a parameter change recomputes the whole history at the current t,
+  so dragging k morphs the circle into a spiral), `panels.tsx`, `draw-ocean.ts` (particles, cloud,
+  track, coral push arrow, orange velocity arrow), `draw-math.ts` (phase portrait, complex plane,
+  chart), `draw-globe.ts`, `cloud.ts`, `styles.ts` (hs- prefix). `app/hurricane/page.tsx` a thin server
+  page reading ?loc=. Every string is in lib/labels' `ocean` section; not part of app/mcp or the widget.
 - `lib/render/` pure geometry: `viewport` (`fitViewport` equal-scale by default, `equalScale: false`
   returns the entered box unchanged so it fills the canvas; cursor-anchored `zoomAt`, `panBy`,
   `resetViewport`), `arrows`, `ticks` (round 12: `chooseTicks` counts with an integer index, at most

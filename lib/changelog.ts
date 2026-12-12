@@ -171,8 +171,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         "The Claude connector gains two text-only tools, power_series and solution_formula (the same computation and wording as the panel); the widget did not change (still z-1), so the connector does not need to be re-added.",
       ],
     },
-  },
-  {
+  },  {
     date: "2026-11-05",
     title: {
       zh: "特征值与特征向量：常系数线性系统精确计算，图上画出特征方向，鼠标靠近时自动贴靠；复特征值画出 Re ξ、Im ξ 和旋转方向",
@@ -197,6 +196,29 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     action: {
       zh: "MCP 用户必须删除连接器后重新添加。widget 升级到 z-2（特征方向、贴靠和特征值一节），资源地址变了；Claude 会缓存添加连接器时的地址，已有的连接会静默地无法渲染。请删除连接器，再重新添加 https://tools.studycase.net/mcp。",
       en: "MCP users must remove and re-add the connector. The widget is now z-2 (eigen-directions, snapping and the eigenvalue section), so the widget resource address changed; Claude caches the address from when the connector was added, so an existing connection will silently fail to render. Remove the connector and add https://tools.studycase.net/mcp again.",
+    },
+  },
+  {
+    date: "2026-12-11",
+    title: {
+      zh: "新增「飓风与洋流模拟器」：全屏课堂演示，飓风推动海水、惯性旋转、方程与特征值同步",
+      en: "New Hurricane & Ocean Current Simulator: a full-screen classroom presentation of a hurricane pushing the ocean, inertial circles, and the equation and eigenvalues in step",
+    },
+    points: {
+      zh: [
+        "新页面 /hurricane（首页有入口）：16:9 全屏，左边 60% 是真实世界（成千上万个随海流运动、按流速着色并留下渐隐尾迹的粒子，沿预设路线移动的半透明旋转飓风云团，橙色浮标及其轨迹、速度箭头和风的推力箭头），右边 40% 是数学世界（浮标的方程 u′ = f v − k u + Fₓ(t)、v′ = −f u − k v + F_y(t)，速度相图，复平面上的特征值 λ = −k ± f i，稳定性分类，速度随时间变化）；底部是时间轴和参数。所有视图由同一个时钟驱动。",
+        "三个阶段：飓风到来之前海水静止（u = v = 0）；经过时方程是非齐次的，推力项 Fₓ(t)、F_y(t) 以珊瑚色高亮并随推力减弱淡出；离开后是齐次方程，海水继续旋转并慢慢减速。第 6 小时自动暂停并提问：浮标的速度朝南，为什么它在出发点的东南方？此时读数为东向速度 −0.004 m/s、北向速度 −0.835 m/s、速度 0.835 m/s、东向位移 12.86 km、北向位移 −12.29 km。",
+        "拖动摩擦系数 k：特征值在复平面上向左移动，相图里的圆变成螺旋，地图上的海流变慢；k 键自动扫过 0 → 0.15。纬度可以在小地球上点选或用按钮切换（90°N 11.97 h、60°N 13.82 h、30°N 23.93 h、赤道没有有限周期、南半球逆时针），f = 2Ω sin φ。",
+        "对比模式：有摩擦与无摩擦（k = 0 对 k = 0.03）、北半球与南半球（特征值集合相同而旋转方向相反，复平面上特征向量的标签互换）、15°N / 30°N / 60°N 三个浮标同时释放数圈数。",
+        "演示键：1 飓风之前、2 经过、3 离开、4 无摩擦、5 有摩擦、6 南北半球、7 多纬度、8 特征值联动、9 有无摩擦对比；空格暂停 / 继续，R 重置，F 全屏，H 隐藏控制条，Q 提问 / 答案，←/→ 逐小时，? 快捷键表。中英文切换；网页的其余部分、Claude 连接器和 widget 都没有变化。",
+      ],
+      en: [
+        "A new page, /hurricane (linked from the home page): a full-screen 16:9 stage with the real world on the left 60% (thousands of particles carried by the current, colored by speed with fading trails, a semi-transparent rotating hurricane cloud moving along a preset route, an orange buoy with its track, velocity arrow and wind-push arrow) and the mathematics on the right 40% (the buoy's equation u′ = f v − k u + Fₓ(t), v′ = −f u − k v + F_y(t), the velocity phase portrait, the eigenvalues λ = −k ± f i in the complex plane, the stability classification, velocity against time); the timeline and the parameters at the bottom. One clock drives every view.",
+        "Three phases: before the hurricane the sea is at rest (u = v = 0); while it passes the equation is nonhomogeneous, with the push terms Fₓ(t), F_y(t) highlighted in coral and fading as the push dies out; after it leaves the equation is homogeneous and the water keeps turning while it slows down. At hour 6 the clock pauses with a question: the buoy's velocity points south, so why is it southeast of where it started? The readout then shows eastward velocity −0.004 m/s, northward velocity −0.835 m/s, speed 0.835 m/s, eastward displacement 12.86 km, northward displacement −12.29 km.",
+        "Drag the friction k: the eigenvalues move left in the complex plane, the circle in the phase portrait becomes a spiral and the currents on the map slow down; the K key sweeps k from 0 to 0.15. The latitude is picked on a small globe or with buttons (90°N 11.97 h, 60°N 13.82 h, 30°N 23.93 h, no finite period at the equator, counterclockwise in the south), with f = 2Ω sin φ.",
+        "Comparison mode: friction against none (k = 0 vs k = 0.03), north against south (the same set of eigenvalues and the opposite turning, with the eigenvector labels swapping in the complex plane), and three buoys released together at 15°N / 30°N / 60°N to count the turns.",
+        "Presentation keys: 1 before, 2 passing, 3 leaving, 4 no friction, 5 friction, 6 north vs. south, 7 three latitudes, 8 eigenvalues, 9 friction vs. none; Space pause / resume, R reset, F full screen, H hide the controls, Q question / answer, ←/→ an hour back or forward, ? the key list. English and Chinese; the rest of the site, the Claude connector and the widget are unchanged.",
+      ],
     },
   },
 ];

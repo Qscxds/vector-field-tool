@@ -128,6 +128,13 @@ parameters and results to explanations. The site is English by default; Chinese 
 - **PNG export** at 2x with a one-line footer (equation, entered and displayed ranges when they
   differ, snapshot time, origin).
 - **Touch**: pinch to zoom, one-finger pan, tap to preview, long press to keep, double tap to reset.
+- **Hurricane & Ocean Current Simulator** at `/hurricane`: a full-screen 16:9 classroom presentation
+  of a hurricane pushing the ocean (`u' = f v − k u + Fx(t)`, `v' = −f u − k v + Fy(t)`): thousands of
+  particles carried by the current, the hurricane's cloud, a buoy with its track, and beside it the
+  equation, the velocity phase portrait, the eigenvalues `−k ± f i` in the complex plane, the
+  classification and velocity against time, all on one clock. Keys 1–9 choose the scenes (before,
+  passing, leaving, no friction, friction, north vs. south, three latitudes, eigenvalues, friction
+  vs. none); Space pauses, R resets, F goes full screen, `?` lists the rest.
 - **Report a problem**: a link at the bottom of the page (and of `/embed`) opens a new GitHub issue
   prefilled with the page's link, the browser's name and three prompt lines. Nothing is tracked.
 
