@@ -19,6 +19,10 @@ describe("a storm run", () => {
     const b = run.buoyAt(run.forcingStart - 1);
     expect(b).toMatchObject({ u: 0, v: 0, x: 0, y: 0, fx: 0, fy: 0 });
     expect(run.phaseAt(run.forcingStart - 1)).toBe("before");
+    // Scene 1 pauses exactly at forcingStart, where the push is still zero: the sea is at rest there.
+    expect(run.phaseAt(run.forcingStart)).toBe("before");
+    const atStart = run.buoyAt(run.forcingStart);
+    expect([atStart.u, atStart.v, atStart.fx, atStart.fy]).toEqual([0, 0, 0, 0]);
     expect(run.phaseAt(run.forcingStart + 1)).toBe("during");
     expect(run.phaseAt(0)).toBe("after");
   });

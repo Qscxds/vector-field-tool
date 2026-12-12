@@ -123,7 +123,8 @@ export function prepareRun(spec: RunSpec): PreparedRun {
       forcingStart: start,
       buoyAt: (t) => buoyStateAt(buoy, t),
       fieldAt: (t, out) => sampleField(field, t, out),
-      phaseAt: (t) => (t < start ? "before" : t < 0 ? "during" : "after"),
+      // The push is zero up to and including forcingStart (run.ts: t <= t0), so that instant is still "before".
+      phaseAt: (t) => (t <= start ? "before" : t < 0 ? "during" : "after"),
     };
   }
   const w0 = wakeField(hemisphere);
