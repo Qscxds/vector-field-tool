@@ -171,7 +171,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
         "The Claude connector gains two text-only tools, power_series and solution_formula (the same computation and wording as the panel); the widget did not change (still z-1), so the connector does not need to be re-added.",
       ],
     },
-  },  {
+  },
+  {
     date: "2026-11-05",
     title: {
       zh: "特征值与特征向量：常系数线性系统精确计算，图上画出特征方向，鼠标靠近时自动贴靠；复特征值画出 Re ξ、Im ξ 和旋转方向",

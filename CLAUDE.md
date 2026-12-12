@@ -325,7 +325,10 @@ then-current status; use the current section for superseding decisions. Widget v
   mirror y -> -y, v -> -v; free runs start at t = 0 from w0 = 1 and the default run's wake field),
   `particles` (advection with inline bilinear sampling, rebirth, 12 speed colour buckets), `camera`
   (`particleBoost` = max(1, halfWidth / 55): true speed in the buoy close-up, the factor printed in the
-  legend), `scenes` (the nine presentation scenes on keys 1-9: before / during / after / noFriction /
+  legend; `closeUpCamera` frames the FRICTIONLESS track over the timeline, the bounding box of the
+  inertial arc (a line on the equator) with margin 1.2 and at least 55 km half-width, independent of
+  k, so a low latitude widens the frame instead of losing the buoy; `approachCamera` is the per-frame
+  exponential approach, no easing, 0.42 s at any frame rate), `scenes` (the nine presentation scenes on keys 1-9: before / during / after / noFriction /
   friction / hemispheres / latitudes / eigen / frictionCompare, each with start, auto-pause, rate,
   camera, question, and the runs it compares), `globe`, `format`. Tests derive every expectation by
   hand (the period table, the hour-6 table from the closed form, exactness of the integrator).
