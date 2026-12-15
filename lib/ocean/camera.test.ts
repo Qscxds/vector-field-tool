@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approachCamera, BUOY_HALF_WIDTH, CLOSE_UP_MARGIN, closeUpCamera, viewBounds, type Camera } from "./camera";
+import { approachCamera, BUOY_HALF_WIDTH, CLOSE_UP_MARGIN, closeUpCamera, unionCamera, viewBounds, type Camera } from "./camera";
 import { coriolis, freeDisplacement } from "./physics";
 
 // Expectations derived by hand: without friction the buoy released with w0 = u + i v moves on the
@@ -121,5 +121,26 @@ describe("closeUpCamera", () => {
         }
       }
     }
+  });
+});
+
+describe("round 15: the lecture's sea windows", () => {
+  it("unionCamera is the smallest camera of the aspect that shows every view", () => {
+    // Aspect 2: views [-10, 10] x [-5, 5] and [20, 40] x [-5, 5] -> x in [-10, 40], half-width 25.
+    expect(unionCamera([{ cx: 0, cy: 0, halfWidth: 10 }, { cx: 30, cy: 0, halfWidth: 10 }], 2)).toEqual({ cx: 15, cy: 0, halfWidth: 25 });
+    // Stacked views: y in [-5, 45], a half-height of 25 needs a half-width of 50 at aspect 2.
+    expect(unionCamera([{ cx: 0, cy: 0, halfWidth: 10 }, { cx: 0, cy: 40, halfWidth: 10 }], 2)).toEqual({ cx: 0, cy: 20, halfWidth: 50 });
+    expect(unionCamera([{ cx: 3, cy: -4, halfWidth: 7 }], 1.6)).toEqual({ cx: 3, cy: -4, halfWidth: 7 });
+  });
+
+  it("closeUpCamera takes a smaller floor for small windows and is unchanged without one", () => {
+    // 60° N: |f| = 2Ω sin 60° = 0.4546913 1/h, inertial radius 3.6 / |f| = 7.9175 km; 48 h is several
+    // whole turns, so the frame is the circle's box with the margin: 1.2 · 7.9175 = 9.501 km at aspect 1.
+    const f60 = 2 * 7.2921159e-5 * 3600 * Math.sin(Math.PI / 3);
+    const R = 3.6 / f60;
+    expect(closeUpCamera(0, 0, 1, 0, f60, 48, 1).halfWidth).toBe(BUOY_HALF_WIDTH);
+    expect(closeUpCamera(0, 0, 1, 0, f60, 48, 1, 12).halfWidth).toBe(12);
+    expect(closeUpCamera(0, 0, 1, 0, f60, 48, 1, 0).halfWidth).toBeCloseTo(CLOSE_UP_MARGIN * R, 12);
+    expect(CLOSE_UP_MARGIN * R).toBeCloseTo(9.501, 3);
   });
 });

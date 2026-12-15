@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directionKey, eigenText, fixed, headingName, latitudeParts } from "./format";
+import { directionKey, eigenPairText, eigenText, fixed, headingName, latitudeParts, signedFixed, trimFixed } from "./format";
 import { globeTestCases } from "./globe.fixtures";
 import { latitudeAt, projectGlobe } from "./globe";
 
@@ -43,5 +43,36 @@ describe("the globe", () => {
     expect(latitudeAt({ lon: 0, tilt: 0 }, 2, 0)).toBeNull();
     // Facing the equator head-on, the top of the disc is the north pole.
     expect(latitudeAt({ lon: 0, tilt: 0 }, 0, 1)).toBeCloseTo(90, 9);
+  });
+});
+
+describe("round 15: the lecture's numbers", () => {
+  // f(30°) = 2Ω sin 30° = Ω = 7.2921159e-5 · 3600 = 0.26251617 1/h.
+  const OMEGA_H = 7.2921159e-5 * 3600;
+
+  it("trims trailing zeros only after a decimal point", () => {
+    expect(trimFixed(0.03, 3)).toBe("0.03");
+    expect(trimFixed(-0.03, 3)).toBe("−0.03");
+    expect(trimFixed(0.01, 3)).toBe("0.01");
+    expect(trimFixed(0, 3)).toBe("0");
+    expect(trimFixed(0.5, 3)).toBe("0.5");
+    expect(trimFixed(10, 0)).toBe("10");
+    expect(trimFixed(100, 2)).toBe("100");
+  });
+
+  it("signs a value explicitly and prints a value that rounds to zero as 0", () => {
+    expect(signedFixed(OMEGA_H, 4)).toBe("+0.2625");
+    expect(signedFixed(-OMEGA_H, 4)).toBe("−0.2625");
+    expect(signedFixed(0, 4)).toBe("0");
+    expect(signedFixed(-0, 4)).toBe("0");
+    expect(signedFixed(0.00004, 4)).toBe("0");
+    expect(signedFixed(-0.00004, 4)).toBe("0");
+  });
+
+  it("writes λ = −k ± |f| i", () => {
+    expect(eigenPairText(-0.03, OMEGA_H)).toBe("−0.03 ± 0.2625i");
+    expect(eigenPairText(-0, OMEGA_H)).toBe("0 ± 0.2625i");
+    expect(eigenPairText(-0.01, 2 * OMEGA_H * Math.sin(Math.PI / 12))).toBe("−0.01 ± 0.1359i");
+    expect(eigenPairText(-0.01, 2 * OMEGA_H * Math.sin(Math.PI / 3))).toBe("−0.01 ± 0.4547i");
   });
 });

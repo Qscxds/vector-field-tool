@@ -17,6 +17,27 @@ export function buoyCamera(cx: number, cy: number, halfWidth = BUOY_HALF_WIDTH):
   return { cx, cy, halfWidth };
 }
 
+/**
+ * Round 15 (AD): the smallest camera of the given aspect (width / height) that shows every given
+ * camera's whole view: the lecture's sea windows share it, so that a comparison is drawn at ONE
+ * scale (a 60° N circle really looks smaller than a 15° N one).
+ */
+export function unionCamera(cams: readonly Camera[], aspect: number): Camera {
+  if (cams.length === 0) return { ...STORM_CAMERA };
+  let xMin = Infinity;
+  let xMax = -Infinity;
+  let yMin = Infinity;
+  let yMax = -Infinity;
+  for (const c of cams) {
+    const hh = c.halfWidth / aspect;
+    xMin = Math.min(xMin, c.cx - c.halfWidth);
+    xMax = Math.max(xMax, c.cx + c.halfWidth);
+    yMin = Math.min(yMin, c.cy - hh);
+    yMax = Math.max(yMax, c.cy + hh);
+  }
+  return { cx: (xMin + xMax) / 2, cy: (yMin + yMax) / 2, halfWidth: Math.max((xMax - xMin) / 2, ((yMax - yMin) / 2) * aspect) };
+}
+
 /** Pixels per km for a view of the given width in pixels. */
 export function pixelsPerKm(cam: Camera, widthPx: number): number {
   return widthPx / (2 * cam.halfWidth);
@@ -74,7 +95,8 @@ export const CLOSE_UP_MARGIN = 1.2;
 /**
  * The close-up of a buoy released at (x, y) km with velocity (u, v) m/s on an f-plane (f in 1/h):
  * the bounding box of its FRICTIONLESS track over the first `horizon` hours, with CLOSE_UP_MARGIN
- * around it and never narrower than BUOY_HALF_WIDTH. aspect = width / height of the window.
+ * around it and never narrower than minHalfWidth (BUOY_HALF_WIDTH unless given; round 15's lecture
+ * sea windows are small and pass less). aspect = width / height of the window.
  *
  * Without friction the track is the inertial circle of radius 3.6 |w0| / |f| km about the point
  * 3.6 w0 / (i f) from the release (w0 = u + i v), travelled clockwise for f > 0; with f = 0 it is the
@@ -82,7 +104,7 @@ export const CLOSE_UP_MARGIN = 1.2;
  * circle (|f| horizon >= 2 pi) is centred exactly; at low latitudes, where the circle is hundreds of
  * km across, the frame widens to the arc the buoy actually travels instead of losing it.
  */
-export function closeUpCamera(x: number, y: number, u: number, v: number, f: number, horizon: number, aspect: number): Camera {
+export function closeUpCamera(x: number, y: number, u: number, v: number, f: number, horizon: number, aspect: number, minHalfWidth = BUOY_HALF_WIDTH): Camera {
   let xMin = x;
   let xMax = x;
   let yMin = y;
@@ -124,7 +146,7 @@ export function closeUpCamera(x: number, y: number, u: number, v: number, f: num
   return {
     cx: (xMin + xMax) / 2,
     cy: (yMin + yMax) / 2,
-    halfWidth: Math.max(BUOY_HALF_WIDTH, CLOSE_UP_MARGIN * Math.max(halfW, halfH * aspect)),
+    halfWidth: Math.max(minHalfWidth, CLOSE_UP_MARGIN * Math.max(halfW, halfH * aspect)),
   };
 }
 
