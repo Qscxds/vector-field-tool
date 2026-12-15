@@ -8,12 +8,16 @@
  *
  * Every number comes from lib/ocean (pure, tested). This file owns the clock, the cameras, the
  * particles and the drawing loop; React renders the panels at about 10 Hz from a snapshot.
+ *
+ * Round 15 (AD): ?mode=lecture opens the lecture mode instead (LectureSimulator: scenes 9 -> 7 -> 6,
+ * mathematics first); without it this full simulator, scenes 1-9, is unchanged.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fill, labels, type Locale } from "@/lib/labels";
 import { approachCamera, closeUpCamera, particleBoost, STORM_CAMERA, viewBounds, type Camera } from "@/lib/ocean/camera";
 import { directionKey, fixed } from "@/lib/ocean/format";
 import { latitudeAt, tiltFor, type GlobeView } from "@/lib/ocean/globe";
+import { lectureQuery, type HurricaneEntry } from "@/lib/ocean/lecture";
 import { advectParticles, createParticles, scatterParticles, type Particles } from "@/lib/ocean/particles";
 import { cellCount, type BuoyState } from "@/lib/ocean/run";
 import {
@@ -49,6 +53,7 @@ import {
   rotationName,
   type OL,
 } from "./panels";
+import { LectureSimulator } from "./LectureSimulator";
 import { HS_CSS } from "./styles";
 
 type WindowCanvases = { trail: HTMLCanvasElement | null; top: HTMLCanvasElement | null };
@@ -100,7 +105,13 @@ function questionFits(scene: SceneDef, controls: Controls): boolean {
   return scene.question !== null && controls.lat === scene.controls.lat && controls.k === scene.controls.k;
 }
 
-export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | null }) {
+/** The page's client root: the lecture mode (?mode=lecture) or the full simulator. */
+export function HurricaneSimulator({ initialLocale, entry }: { initialLocale: Locale | null; entry?: HurricaneEntry }) {
+  if (entry?.lecture) return <LectureSimulator initialLocale={initialLocale} initialScene={entry.scene} />;
+  return <FullSimulator initialLocale={initialLocale} />;
+}
+
+function FullSimulator({ initialLocale }: { initialLocale: Locale | null }) {
   const [locale, setLocale] = useState<Locale>(initialLocale ?? "en");
   const L = labels(locale).ocean;
   const [ready, setReady] = useState(false);
@@ -626,6 +637,9 @@ export function HurricaneSimulator({ initialLocale }: { initialLocale: Locale | 
           <div className="hs-top-actions">
             <a className="hs-link" href={locale === "zh" ? "/?loc=zh" : "/"}>
               {L.backHome}
+            </a>
+            <a className="hs-link" href={`/hurricane${lectureQuery(locale, "9")}`}>
+              {L.lecOpen}
             </a>
             <button type="button" className="hs-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => setLocale(locale === "zh" ? "en" : "zh")}>
               {L.switchLanguage}

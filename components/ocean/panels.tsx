@@ -4,7 +4,8 @@
  */
 import type { ReactNode } from "react";
 import { fill, type LabelTable } from "@/lib/labels";
-import { eigenText, fixed, headingName, latitudeParts } from "@/lib/ocean/format";
+import { eigenPairText, eigenText, fixed, headingName, latitudeParts, signedFixed, trimFixed } from "@/lib/ocean/format";
+import type { LectureAnswer, LectureFocus, QaStage, RunFacts } from "@/lib/ocean/lecture";
 import { classifyFlow, type FlowKind, type FlowParams, type Rotation } from "@/lib/ocean/physics";
 import type { BuoyState } from "@/lib/ocean/run";
 import { SCENES, type QuestionId, type SceneDef, type SceneId } from "@/lib/ocean/scenes";
@@ -431,6 +432,243 @@ export function Timeline({
         ))}
       </div>
       <div className="hs-track-head" style={{ left: pct(Math.min(to, Math.max(from, t))) }} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Round 15 (AD): the lecture mode's panels. Display only; every number is passed in (lib/ocean).
+
+/** A run's line style as a small picture: colour, dash pattern and width of its curve. */
+export function LineSwatch({ color, dash }: { color: string; dash: readonly number[] }) {
+  return (
+    <svg className="hs-lec-swatch" viewBox="0 0 36 10" aria-hidden="true">
+      <line x1="2" y1="5" x2="34" y2="5" stroke={color} strokeWidth="3.4" strokeLinecap="round" strokeDasharray={dash.length ? dash.map((d) => d * 0.75).join(" ") : undefined} />
+    </svg>
+  );
+}
+
+export type LectureRow = {
+  color: string;
+  dash: readonly number[];
+  label: string;
+  facts: RunFacts;
+  /** At the current time: speed R = |w|, velocity, turns made. */
+  speed: number;
+  u: number;
+  v: number;
+  turns: number;
+};
+
+/**
+ * The scene's key formula, large, over a table of every run's numbers now, with the units. The
+ * column the scene is about is highlighted: R = U e^(−kt) (9), T = 2π/|f| (7), v′(0) = −f U (6).
+ */
+export function LectureNumbers({ L, focus, rows, t }: { L: OL; focus: LectureFocus; rows: LectureRow[]; t: number }) {
+  const head =
+    focus === "decay" ? (
+      <>
+        Re&thinsp;λ = −<i>k</i> &nbsp;⇒&nbsp; <i>R</i>(<i>t</i>) = <i>U</i>&thinsp;<i>e</i>
+        <sup>−<i>kt</i></sup>
+      </>
+    ) : focus === "period" ? (
+      <>
+        |Im&thinsp;λ| = |<i>f</i>|, &nbsp;<i>f</i> = 2Ω sin&thinsp;φ &nbsp;⇒&nbsp; <i>T</i> = 2π&thinsp;/&thinsp;|<i>f</i>|
+      </>
+    ) : (
+      <>
+        <i>u</i>′(0) = −<i>k</i>&thinsp;<i>U</i>, &nbsp;<i>v</i>′(0) = −<i>f</i>&thinsp;<i>U</i>
+      </>
+    );
+  const hl = "hs-lec-hl";
+  return (
+    <div className="hs-card hs-lec-numbers">
+      <h3>
+        <span>{L.lecFormulaTitle}</span>
+        <span>
+          <i>U</i> = 1 m/s · {fill(L.lecTableTitle, { t: fixed(t, 2) })}
+        </span>
+      </h3>
+      <div className="hs-lec-head">{head}</div>
+      <table>
+        <thead>
+          <tr>
+            <th />
+            <th className={hl}>{L.lecColLambda}</th>
+            {focus === "direction" ? (
+              <>
+                <th>{L.lecColPeriod}</th>
+                <th>{L.lecColSpeed}</th>
+                <th>
+                  <i>f</i> (1/h)
+                </th>
+                <th className={hl}>
+                  <i>v</i>′(0) ((m/s)/h)
+                </th>
+              </>
+            ) : (
+              <>
+                <th className={focus === "period" ? hl : undefined}>{L.lecColPeriod}</th>
+                <th className={focus === "decay" ? hl : undefined}>{L.lecColSpeed}</th>
+              </>
+            )}
+            {focus === "period" ? <th>{L.lecColTurns}</th> : <th>{L.lecColVelocity}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              <td style={{ color: r.color }}>
+                <LineSwatch color={r.color} dash={r.dash} />
+                <b>{r.label}</b>
+              </td>
+              <td className={hl}>{eigenPairText(r.facts.re, r.facts.im)}</td>
+              {focus === "direction" ? (
+                <>
+                  <td>{r.facts.period === null ? "—" : fixed(r.facts.period, 2)}</td>
+                  <td>{fixed(r.speed, 3)}</td>
+                  <td>{signedFixed(r.facts.params.f, 4)}</td>
+                  <td className={hl}>{signedFixed(r.facts.dv0, 4)}</td>
+                </>
+              ) : (
+                <>
+                  <td className={focus === "period" ? hl : undefined}>{r.facts.period === null ? "—" : fixed(r.facts.period, 2)}</td>
+                  <td className={focus === "decay" ? hl : undefined}>
+                    {focus === "decay" && r.facts.params.k > 0 ? (
+                      <>
+                        <i>e</i>
+                        <sup>{fixed(-r.facts.params.k * t, 3)}</sup> = {fixed(r.speed, 3)}
+                      </>
+                    ) : (
+                      fixed(r.speed, 3)
+                    )}
+                  </td>
+                </>
+              )}
+              {focus === "period" ? (
+                <td>{fixed(r.turns, 2)}</td>
+              ) : (
+                <td>
+                  ({fixed(r.u, 3)}, {fixed(r.v, 3)})
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const LECTURE_QUESTION_KEYS = {
+  slowsDown: "lecQ9",
+  turnsFastest: "lecQ7",
+  sameDirection: "lecQ6",
+} as const;
+
+/**
+ * One question per scene; the conclusion stays hidden until it is revealed. The answer gives the
+ * conclusion, the formula and the numbers at the scene's mark (lectureAnswer).
+ */
+export function LectureQuestion({
+  L,
+  stage,
+  answer,
+  labelOf,
+  onReveal,
+  onClose,
+}: {
+  L: OL;
+  stage: QaStage;
+  answer: LectureAnswer;
+  /** A run's name (its friction or its latitude). */
+  labelOf: (i: number) => string;
+  onReveal: () => void;
+  onClose: () => void;
+}) {
+  if (stage === "hidden") return null;
+  const rows = answer.rows;
+  const tm = fixed(answer.t, 0);
+  let body: ReactNode = null;
+  if (stage === "answer") {
+    if (answer.question === "slowsDown") {
+      const slow = rows[answer.named[0] ?? 0];
+      const still = rows.find((r) => r.params.k === 0) ?? rows[0];
+      body = (
+        <>
+          <p className="hs-lec-concl">{fill(L.lecA9, { k: trimFixed(slow.params.k, 3), u: fixed(still.speed, 3) })}</p>
+          <div className="hs-lec-math">
+            Re&thinsp;λ = −<i>k</i> &nbsp;⇒&nbsp; <i>R</i>(<i>t</i>) = <i>U</i>&thinsp;<i>e</i>
+            <sup>−<i>kt</i></sup>
+          </div>
+          {rows.map((r, i) => (
+            <div key={i} className="hs-lec-math">
+              {labelOf(i)}: &nbsp;<i>R</i>({tm} h) ={" "}
+              {r.params.k === 0 ? (
+                <>
+                  <i>U</i> = <strong>{fixed(r.speed, 3)}</strong> m/s
+                </>
+              ) : (
+                <>
+                  <i>e</i>
+                  <sup>−{trimFixed(r.kt, 3)}</sup> = <strong>{fixed(r.speed, 3)}</strong> m/s
+                </>
+              )}
+            </div>
+          ))}
+          <p className="hs-lec-note">{fill(L.lecA9Note, { T: rows[0].period === null ? "—" : fixed(rows[0].period, 2) })}</p>
+        </>
+      );
+    } else if (answer.question === "turnsFastest") {
+      const fast = answer.named[0] ?? 0;
+      body = (
+        <>
+          <p className="hs-lec-concl">{fill(L.lecA7, { lat: labelOf(fast) })}</p>
+          <div className="hs-lec-math">
+            <i>T</i> = 2π&thinsp;/&thinsp;|<i>f</i>|, &nbsp;<i>f</i> = 2Ω sin&thinsp;φ
+          </div>
+          {rows.map((r, i) => (
+            <div key={i} className="hs-lec-math">
+              {labelOf(i)}: &nbsp;|<i>f</i>| = {fixed(r.im, 4)} h⁻¹, &nbsp;<i>T</i> = <strong>{r.period === null ? "—" : fixed(r.period, 2)}</strong> h
+            </div>
+          ))}
+          <p className="hs-lec-note">{fill(L.lecA7Note, { re: trimFixed(rows[0].re, 3), t: tm, r: fixed(rows[0].speed, 3) })}</p>
+        </>
+      );
+    } else {
+      body = (
+        <>
+          <p className="hs-lec-concl">{fill(L.lecA6, { lam: eigenPairText(rows[0].re, rows[0].im) })}</p>
+          <div className="hs-lec-math">
+            <i>v</i>′(0) = −<i>f</i>&thinsp;<i>U</i>
+          </div>
+          {rows.map((r, i) => (
+            <div key={i} className="hs-lec-math">
+              {labelOf(i)}: &nbsp;<i>f</i> = {signedFixed(r.params.f, 4)} h⁻¹, &nbsp;<i>v</i>′(0) = <strong>{signedFixed(r.dv0, 4)}</strong> (m/s)/h · {L[r.rotation === "clockwise" ? "rotClockwise" : r.rotation === "counterclockwise" ? "rotCounterclockwise" : "rotNone"]} · <i>v</i>({tm} h) ={" "}
+              <strong>{signedFixed(r.v, 3)}</strong> m/s
+            </div>
+          ))}
+          <p className="hs-lec-note">{L.lecA6Note}</p>
+        </>
+      );
+    }
+  }
+  return (
+    <div className="hs-lec-question" role="dialog" aria-label={L.qLabel}>
+      <small>{L.qLabel}</small>
+      <p className="hs-lec-q">{L[LECTURE_QUESTION_KEYS[answer.question]]}</p>
+      {body}
+      <div className="hs-q-actions">
+        {stage === "question" && (
+          <button type="button" className="hs-btn hs-primary" onMouseDown={(e) => e.preventDefault()} onClick={onReveal}>
+            {L.lecRevealBtn}
+          </button>
+        )}
+        {/* Not "Close (Esc)": in full screen the browser spends Esc on leaving full screen. */}
+        <button type="button" className="hs-btn" onMouseDown={(e) => e.preventDefault()} onClick={onClose}>
+          {L.lecCloseBtn}
+        </button>
+      </div>
     </div>
   );
 }

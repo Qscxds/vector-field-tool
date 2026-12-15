@@ -127,3 +127,59 @@ export const HS_CSS = `
 .hs-help kbd { display: inline-block; min-width: 1.4em; text-align: center; padding: 0.05em 0.35em; border-radius: 0.3em; border: 1px solid rgba(120,170,215,0.5); background: rgba(16,44,72,0.8); font: inherit; font-weight: 700; color: #ff9f1c; }
 .hs-help p { color: #b7d3ea; font-size: 0.85em; line-height: 1.5; }
 `;
+
+/**
+ * Round 15 (AD): the lecture mode (hs-lec- prefix, on top of HS_CSS). Mathematics first: the phase
+ * portrait on the left, the complex plane, the key formula, the table and a small sea on the right.
+ * Larger type and stronger contrast than the full simulator, for a projector at the back of a room.
+ */
+export const LECTURE_CSS = `
+.hs-lec { grid-template-rows: 3.5em minmax(0, 1fr) auto; }
+.hs-lec .hs-scene-title b { font-size: 1.2em; }
+.hs-lec .hs-scene-title small { font-size: 0.82em; color: #cfe2f2; }
+.hs-lec-badge { display: inline-block; margin-left: 0.55em; font-size: 0.68em; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #1b0f00; background: #ff9f1c; border-radius: 0.3em; padding: 0.12em 0.45em; vertical-align: 0.15em; }
+.hs-lec-step { color: #ff9f1c; font-weight: 800; margin-right: 0.4em; }
+.hs-lec-main { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); gap: 0.5em; padding: 0.45em 0.6em; min-height: 0; }
+.hs-lec-left { display: flex; flex-direction: column; min-height: 0; }
+.hs-lec-left > .hs-card { flex: 1; }
+.hs-lec-right { position: relative; display: flex; flex-direction: column; gap: 0.4em; min-height: 0; }
+.hs-lec .hs-card h3 { font-size: 0.78em; color: #b7d3ea; align-items: baseline; text-transform: none; letter-spacing: 0.02em; }
+.hs-lec-symbols { flex: none; font-size: 0.74em; color: #cfe2f2; line-height: 1.35; padding: 0.15em 0.2em 0; }
+.hs-lec-seanote { font-size: 0.86em; font-weight: 600; color: #ffd9a8; margin-left: auto; margin-right: 0.6em; white-space: nowrap; }
+.hs-lec-seanote.hs-true { color: #9fc4e0; }
+.hs-lec-eq { font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif; font-size: 1.45em; letter-spacing: 0; text-transform: none; color: #ffffff; font-weight: 500; white-space: nowrap; }
+.hs-lec-eq i { font-style: italic; }
+.hs-lec-complex { flex: 1 1 0; min-height: 0; }
+.hs-lec-numbers { flex: none; padding-bottom: 0.4em; }
+.hs-lec-head { font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif; font-size: 1.35em; white-space: nowrap; color: #ffffff; margin-bottom: 0.15em; }
+.hs-lec-head i, .hs-lec-numbers i, .hs-lec-math i { font-style: italic; }
+.hs-lec-swatch { width: 2.3em; height: 0.7em; flex: none; }
+.hs-lec-numbers table { width: 100%; border-collapse: collapse; font-size: 0.92em; font-variant-numeric: tabular-nums; }
+.hs-lec-numbers th { text-align: left; color: #b7d3ea; font-weight: 650; padding: 0.05em 0.35em; font-size: 0.84em; white-space: nowrap; text-transform: none; letter-spacing: 0; }
+.hs-lec-numbers td { padding: 0.12em 0.35em; border-top: 1px solid rgba(120, 170, 215, 0.2); white-space: nowrap; color: #e8f2fb; }
+.hs-lec-numbers td:first-child { display: flex; align-items: center; gap: 0.4em; }
+.hs-lec-numbers .hs-lec-hl { color: #ffffff; font-weight: 800; background: rgba(255, 159, 28, 0.14); }
+.hs-lec-numbers th.hs-lec-hl { color: #ffd9a8; }
+.hs-lec-sea { flex: 0 0 22%; min-height: 0; display: flex; flex-direction: column; padding: 0.35em 0.5em 0.45em; }
+.hs-lec-sea h3 { align-items: center; }
+.hs-lec-sea-row { flex: 1; display: grid; gap: 0.3em; min-height: 0; }
+.hs-lec-sea .hs-window { border-radius: 0.35em; border: 1px solid rgba(120, 170, 215, 0.25); }
+.hs-lec-sea .hs-window + .hs-window { border-left: 1px solid rgba(120, 170, 215, 0.25); }
+.hs-lec-wlabel { position: absolute; top: 0.2em; left: 0.25em; z-index: 3; display: flex; align-items: center; gap: 0.3em; font-size: 0.78em; font-weight: 800; background: rgba(3, 14, 26, 0.8); padding: 0.05em 0.35em; border-radius: 0.3em; pointer-events: none; }
+.hs-lec-sea-folded { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0.3em 0.6em; }
+.hs-lec-sea-folded h3 { margin: 0; }
+.hs-lec-question { position: absolute; left: 0; right: 0; bottom: 0; z-index: 25; background: rgba(5, 20, 36, 0.97); border: 2px solid #ff9f1c; border-radius: 0.7em; padding: 0.65em 0.95em 0.7em; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.65); }
+.hs-lec-question small { color: #ff9f1c; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.72em; }
+.hs-lec-q { margin: 0.2em 0 0; font-size: 1.42em; font-weight: 750; line-height: 1.3; color: #ffffff; }
+.hs-lec-concl { margin: 0.55em 0 0.3em; padding-top: 0.45em; border-top: 1px solid rgba(120, 170, 215, 0.3); font-size: 1.06em; font-weight: 650; color: #ffffff; line-height: 1.4; }
+.hs-lec-math { font-family: "Cambria Math", "STIX Two Math", "Times New Roman", serif; font-size: 1.06em; font-variant-numeric: tabular-nums; line-height: 1.45; color: #e8f2fb; }
+.hs-lec-math strong { color: #ffd9a8; }
+.hs-lec-note { margin: 0.35em 0 0; font-size: 0.92em; color: #cfe2f2; line-height: 1.4; }
+.hs-lec-controls { display: flex; align-items: center; gap: 0.45em; min-width: 0; }
+.hs-lec-controls .hs-btn { font-size: 0.85em; }
+.hs-lec-controls .hs-btn.hs-chip9 { min-width: 2.2em; font-weight: 800; }
+.hs-lec-sep { width: 1px; align-self: stretch; background: rgba(120, 170, 215, 0.3); margin: 0 0.2em; }
+.hs-lec-status { font-size: 0.85em; color: #ffd9a8; font-weight: 700; white-space: nowrap; }
+.hs-lec-keys { margin-left: auto; min-width: 0; font-size: 0.7em; color: #8fb3d1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hs-lec .hs-time { font-size: 1.1em; min-width: 7em; }
+`;
