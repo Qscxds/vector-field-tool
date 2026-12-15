@@ -241,6 +241,25 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       ],
     },
   },
+  {
+    date: "2026-12-15",
+    title: {
+      zh: "飓风页面重做：按课件整理成简洁的洋流实验",
+      en: "The hurricane page rebuilt as a simple ocean-current lab that follows the course's slides",
+    },
+    points: {
+      zh: [
+        "/hurricane 换成白底、和课件同一套配色的实验页：飓风走后 u′ = fv − ku，v′ = −fu − kv，特征值 λ = −k ± if，每股海流都从正东 1 m/s 出发。粒子、云、小地球和原来的 1–9 场景都去掉了。",
+        "三个实验各问一个问题：阻尼（30°N，k = 0 与 0.03：哪股先慢下来？第 24 小时 1.000 与 0.487 m/s）、纬度（15°、30°、60°N：哪股转得最快？一圈 46.24 / 23.93 / 13.82 h）、半球（南北 30°：同样的特征值能不能反向旋转？第 6 小时 v = −0.835 与 +0.835 m/s，向东 12.86 km、向南 12.29 km）；第四个是自由探索（k 和纬度两个滑块）。",
+        "左边是速度相图 (u, v)，右边可以切换特征值、u 随时间、浮标位置三张图，下面是当前时刻的数值表；时钟精确停在 24 / 24 / 6 h，Q 显示答案。按键：1–4（课件里的 9 / 7 / 6 也行）、←/→、空格、R、Q、F、E / T / P、[ ]。原来的课堂模式链接仍能打开对应的实验。",
+      ],
+      en: [
+        "/hurricane is now a white page in the slides' colors: after the wind stops, u′ = fv − ku, v′ = −fu − kv with eigenvalues λ = −k ± if, and every current starts at 1 m/s due east. The particles, the cloud, the globe and the old scenes 1–9 are gone.",
+        "Three experiments, each with one question: drag (30° N, k = 0 vs. 0.03: which current slows down? 1.000 vs. 0.487 m/s at hour 24), latitude (15°, 30°, 60° N: which turns fastest? one turn takes 46.24 / 23.93 / 13.82 h), hemisphere (30° N vs. 30° S: can identical eigenvalues give opposite turns? v = −0.835 vs. +0.835 m/s at hour 6, 12.86 km east and 12.29 km south); a fourth, explore, has sliders for k and the latitude.",
+        "The velocity plane (u, v) on the left; on the right a switch between the eigenvalues, u over time and the buoy's position, with a table of the numbers at the current time. The clock stops exactly at 24 / 24 / 6 h and Q shows the answer. Keys: 1–4 (or the slides' 9 / 7 / 6), ←/→, Space, R, Q, F, E / T / P, [ ]. The old lecture-mode links still open the matching experiment.",
+      ],
+    },
+  },
 ];
 
 /** The newest `count` entries, newest first (same date: the later entry in the array first). */

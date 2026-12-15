@@ -128,16 +128,15 @@ parameters and results to explanations. The site is English by default; Chinese 
 - **PNG export** at 2x with a one-line footer (equation, entered and displayed ranges when they
   differ, snapshot time, origin).
 - **Touch**: pinch to zoom, one-finger pan, tap to preview, long press to keep, double tap to reset.
-- **Hurricane & Ocean Current Simulator** at `/hurricane`: a full-screen 16:9 classroom presentation
-  of a hurricane pushing the ocean (`u' = f v − k u + Fx(t)`, `v' = −f u − k v + Fy(t)`): thousands of
-  particles carried by the current, the hurricane's cloud, a buoy with its track, and beside it the
-  equation, the velocity phase portrait, the eigenvalues `−k ± f i` in the complex plane, the
-  classification and velocity against time, all on one clock. Keys 1–9 choose the scenes (before,
-  passing, leaving, no friction, friction, north vs. south, three latitudes, eigenvalues, friction
-  vs. none); Space pauses, R resets, F goes full screen, `?` lists the rest. A **lecture mode**,
-  `/hurricane?loc=en&mode=lecture&scene=9`, walks through three scenes 9 → 7 → 6 (the real part, the
-  imaginary part, the direction of rotation) with the phase portrait and the complex plane first, an
-  exact stop at 24 / 24 / 6 h and one question per scene (Q asks, Q again reveals).
+- **Ocean currents after a hurricane** at `/hurricane`: a simple classroom lab that follows the
+  course's slides on complex eigenvalues and stability. After the wind stops, `u' = f v − k u`,
+  `v' = −f u − k v` with `λ = −k ± i f` and `f = 2Ω sin φ`; every current starts at 1 m/s due east.
+  Three experiments, each a question: **drag** (k = 0 vs. 0.03 at 30° N: which current slows down?),
+  **latitude** (15°, 30°, 60° N: which turns fastest?), **hemisphere** (30° N vs. 30° S: can identical
+  eigenvalues give opposite turns?); a fourth, **explore**, has sliders for k and the latitude. The velocity plane
+  (u, v) sits beside the eigenvalues, u over time or the buoy's position, with a table of the numbers;
+  the clock stops exactly at 24 / 24 / 6 h and Q shows the answer. Keys: 1–4 (and the slides' 9 / 7 / 6),
+  ←/→, Space, R, Q, F, E / T / P, [ ]. Link one with `?view=drag|latitude|hemisphere|explore`.
 - **Report a problem**: a link at the bottom of the page (and of `/embed`) opens a new GitHub issue
   prefilled with the page's link, the browser's name and three prompt lines. Nothing is tracked.
 

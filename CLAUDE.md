@@ -50,7 +50,11 @@ Ocean Current Simulator, a full-screen classroom presentation at /hurricane (lib
 components/ocean; nothing else changed, widget still z-2). Round 15 (AD, 2026-12-14): the simulator's
 LECTURE MODE, /hurricane?loc=en&mode=lecture&scene=9, three scenes 9 -> 7 -> 6 for a 3-minute slot of a
 student talk on complex eigenvalues (lib/ocean/lecture + components/ocean/LectureSimulator; the full
-simulator and its keys 1-9 unchanged, widget still z-2).
+simulator and its keys 1-9 unchanged, widget still z-2). Round 16 (AE, 2026-12-15): /hurricane REBUILT
+from the course's slides as a white, simple OCEAN-CURRENT LAB: four experiments (drag, latitude,
+hemisphere, explore), all closed form, the velocity plane beside eigenvalues / u over time / position;
+the storm simulator and its lecture mode removed, the old lecture links still open (lib/ocean/
+experiments + components/ocean/OceanLab; widget still z-2).
 Repository: <https://github.com/Qscxds/vector-field-tool>.
 
 The consolidated current engineering record is `docs/ENGINEERING-RECORD.md`: architecture, the
@@ -308,57 +312,42 @@ then-current status; use the current section for superseding decisions. Widget v
   and the initial values; the result under the pictures), `components/SeriesChart.tsx`
   (drawTimeSeries with no kept curves and the new optional `extras` / `bands`, absent everywhere
   else so the widget is pixel-identical), `components/MathText.tsx` (formulas as HTML).
-- `lib/ocean/` (round 14, pure like lib/core and in lib/architecture.test.ts's PURE_DIRS, OUTSIDE the
-  frozen kernel; seeded mulberry32, no Math.random, no clock) the Hurricane & Ocean Current
-  Simulator's physics. A slab mixed layer on an f-plane: u' = f v - k u + Fx(t), v' = -f u - k v +
-  Fy(t), t in hours, u, v in m/s, f, k in 1/h, positions in km (3.6 km/h per m/s), complex form
-  w = u + i v, eigenvalues -k +- f i with eigenvectors (1, i) / (1, -i). `physics` (OMEGA 0.262516 rad/h,
-  `coriolis` exactly 0 at the equator, `classifyFlow` spiralSink / spiralSource / center / starSink /
-  starSource / frozen with rotation, period, half-life; the exponential integrator `stepCoefficients`
-  / `forcedStep`, EXACT for forcing linear over a step, phi1 / psi by a 14-term series below |z| 0.1;
-  closed forms `freeVelocity` / `freeDisplacement`), `storm` (modified Rankine vortex vmax 50 m/s,
-  rmax 40 km, decay 0.6, cosine taper 170 -> 300 km, EXACTLY zero beyond r2, inflow 20 deg + half the
-  translation, wind stress rho_a Cd |W| W / (rho_w H); `calibrateStorm` rotates and scales the storm
-  by one complex division so that at 30N, k = 0.03 the buoy leaves at t = 0 with exactly u = 1, v = 0:
-  heading 125 deg (NW), strength 0.891; that makes the user's hour-6 table exact: u -0.004, v -0.835,
-  speed 0.835 m/s, displacement 12.86 / -12.29 km since t = 0), `run` (the 65 x 51 GRID at 12.5 km,
-  `forcingTable` once per storm, `integrateField` per (k, f), `sampleField` / `velocityAt`, the buoy
-  as a FIXED (Eulerian) point whose forcing depends on t only, positions integrated from velocity),
-  `simulation` (`prepareRun(spec)` -> buoyAt / fieldAt / phaseAt; the southern hemisphere is an EXACT
-  mirror y -> -y, v -> -v; free runs start at t = 0 from w0 = 1 and the default run's wake field),
-  `particles` (advection with inline bilinear sampling, rebirth, 12 speed colour buckets), `camera`
-  (`particleBoost` = max(1, halfWidth / 55): true speed in the buoy close-up, the factor printed in the
-  legend; `closeUpCamera` frames the FRICTIONLESS track over the timeline, the bounding box of the
-  inertial arc (a line on the equator) with margin 1.2 and at least `minHalfWidth` (55 km by default; the lecture's
-  sea windows pass 12), independent of k, so a low latitude widens the frame instead of losing the buoy;
-  round 15 `unionCamera`: one map scale for several windows (the union of their frames); `approachCamera` is the per-frame
-  exponential approach, no easing, 0.42 s at any frame rate), `lecture` (round 15, pure: the lecture mode's three
-  scenes 9 / 7 / 6 = frictionCompare / latitudes / hemispheres with THEIR runs and presets (7 keeps
-  k = 0.01), mark 24 / 24 / 6 h, end 48 / 48 / 24 h; `hurricaneEntry` (mode=lecture, scene
-  whitelisted, default 9; no mode = the full simulator), `lectureQuery`; `lectureReducer` (goto / next
-  / back / reset / togglePlay / question / reveal / closeQuestion / tick / seek / rate; entering a
-  scene = t 0, paused, question hidden, a new epoch that clears trails), `advanceLectureClock` (a
-  frame that reaches or steps over the mark stops EXACTLY on it, once; the end stops; Space at the
-  end replays), `lectureKeyCommand` (no modifiers, no repeats, nothing while typing, Space / Enter
-  left to a focused button), `runFacts` / `speedAt` / `turnsAt` / `lectureAnswer` from lib/ocean's
-  existing functions (physics: coriolis, classifyFlow, turnsAfter; run: freeBuoyState, freeSpeed; the
-  initial tangent is the right-hand side at (U, 0))), `scenes` (the nine presentation scenes on keys 1-9: before / during / after / noFriction /
-  friction / hemispheres / latitudes / eigen / frictionCompare, each with start, auto-pause, rate,
-  camera, question, and the runs it compares), `globe`, `format` (round 15: `trimFixed`,
-  `signedFixed` ("0" for a value that rounds to zero, never a signed zero), `eigenPairText`). Tests derive every expectation by
-  hand (the period table, the hour-6 table from the closed form, exactness of the integrator).
-  `components/ocean/` (browser only): `HurricaneSimulator.tsx` (the 16:9 stage, ONE clock in a rAF
-  loop driving every canvas, React panels from a 10 Hz snapshot, the keyboard: 1-9, Space, R, F, H,
-  Q, Z, N, K, arrows, [ ], ?, Esc; a parameter change recomputes the whole history at the current t,
-  so dragging k morphs the circle into a spiral), `panels.tsx`, `draw-ocean.ts` (particles, cloud,
-  track, coral push arrow, orange velocity arrow), `draw-math.ts` (phase portrait, complex plane,
-  chart; round 15: `drawLecturePhase` with R(t) rings and initial tangents, `drawLectureComplex`, runs
-  told apart by line style and marker as well as colour), `draw-globe.ts`, `cloud.ts`, `styles.ts`
-  (hs- prefix; round 15 `LECTURE_CSS`, hs-lec-), `LectureSimulator.tsx` (round 15: phase portrait and
-  complex plane first, the key formula over a table of the numbers with units, the sea as a foldable
-  strip of windows at ONE map scale (`unionCamera`), the question card; one rAF clock).
-  `app/hurricane/page.tsx` a thin server page reading ?loc= (and ?mode= / ?scene= through
-  `hurricaneEntry`). Every string is in lib/labels' `ocean` section; not part of app/mcp or the widget.
+- `lib/ocean/` (round 14, rewritten in round 16; pure like lib/core and in lib/architecture.test.ts's
+  PURE_DIRS, OUTSIDE the frozen kernel; no Math.random, no clock) the ocean-current lab's mathematics:
+  the slab ocean AFTER the wind stops on an f-plane, u' = f v - k u, v' = -f u - k v, t in hours,
+  u, v in m/s, f, k in 1/h, positions in km (3.6 km/h per m/s), w = u + i v, eigenvalues -k +- f i
+  with eigenvectors (1, i) / (1, -i). Every current starts at (u, v) = (1, 0) at t = 0, so all of it is
+  the closed form w = e^{-(k + i f) t} and its integral; nothing is integrated numerically. `physics`
+  (OMEGA 0.262516 rad/h, `coriolis` exactly 0 at the equator, `classifyFlow` spiralSink /
+  spiralSource / center / starSink / starSource / frozen with rotation, period, half-life; phi1 by a
+  14-term series below |z| 0.1; `freeVelocity` / `freeDisplacement`, `inertialPeriod`, `eigenvalues`,
+  `turnsAfter`), `experiments` (round 16: the deck's live experiment as pure state. `EXPERIMENTS`
+  drag (k 0 vs 0.03 at 30N, mark 24 h, end 48), latitude (15 / 30 / 60N, k 0.01, mark 24, end 48),
+  hemisphere (+-30, k 0.03, mark 6, end 24), explore (sliders k 0..0.1 step 0.001 and latitude
+  -90..90, `snapK` / `snapLat`, no mark, end 72); `oceanEntry` (?view=, and the old
+  ?mode=lecture&scene=9|7|6 links open drag / latitude / hemisphere; default drag), `oceanQuery`;
+  `oceanReducer` (goto / next / back / restart / togglePlay / toggleAnswer / closeAnswer / tick / seek /
+  rate / chart / controls; entering an experiment = t 0, paused, answer hidden; the explore sliders
+  survive), `advanceClock` (a frame that reaches or steps over the mark stops EXACTLY on it; the end
+  stops; Space at the end replays), `oceanKeyCommand` (1-4 and the slides' 9 / 7 / 6, arrows and
+  PageUp / PageDown, Space, R, Q, Esc, F, E / T / P for the chart, [ ]; no modifiers, no repeats,
+  nothing while typing, a slider keeps its arrows, Space / Enter left to a focused button);
+  `currentFacts`, `currentAt`, `sampleTimes` (integer-indexed, ends exactly at t), the boxes
+  `VELOCITY_BOX` +-1.2, `timeBox`, `complexBox`, `positionBox`; `experimentAnswer`), `format`
+  (`fixed` with a true minus and no negative zero, `trimFixed`). Tests derive every expectation by hand
+  (R(24) = e^-0.72 = 0.487, the periods 46.24 / 23.93 / 13.82 h, 0.787 at 24 h, the hour-6 table
+  u -0.004, v -+0.835, 12.86 km east / 12.29 km south). `lib/labels-ocean.ts` (round 16) the words:
+  experiment names / titles / subtitles, latitudes, lambda, one turn, the class line, the answers.
+  `components/ocean/` (browser only, round 16): `OceanLab.tsx` (white, laid out like the course's
+  slides: the question as the title, the model on the right, the velocity plane (u, v) left, a
+  switch Eigenvalues / u over time / Position right with the table of the numbers at the current t
+  and the answer; ONE rAF clock; the bottom bar: Play, t, the timeline with the mark, rate,
+  Show the answer, Restart), `charts.ts` (canvas: frame with lib/render ticks, the slides' teal circle /
+  rust diamond / navy square markers, coincident markers nested, start dot, hemisphere arrows),
+  `styles.ts` (`OC_CSS`, oc- prefix, sizes in em of a root size from the window).
+  `app/hurricane/page.tsx` a thin server page reading ?loc= and ?view= (`oceanEntry`). Every string
+  is in lib/labels' `ocean` section; not part of app/mcp or the widget. The round 14-15 storm
+  simulator (particles, cloud, globe, keys 1-9, lecture mode) was removed in round 16.
 - `lib/render/` pure geometry: `viewport` (`fitViewport` equal-scale by default, `equalScale: false`
   returns the entered box unchanged so it fills the canvas; cursor-anchored `zoomAt`, `panBy`,
   `resetViewport`), `arrows`, `ticks` (round 12: `chooseTicks` counts with an integer index, at most
