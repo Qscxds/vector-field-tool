@@ -134,7 +134,10 @@ parameters and results to explanations. The site is English by default; Chinese 
   equation, the velocity phase portrait, the eigenvalues `−k ± f i` in the complex plane, the
   classification and velocity against time, all on one clock. Keys 1–9 choose the scenes (before,
   passing, leaving, no friction, friction, north vs. south, three latitudes, eigenvalues, friction
-  vs. none); Space pauses, R resets, F goes full screen, `?` lists the rest.
+  vs. none); Space pauses, R resets, F goes full screen, `?` lists the rest. A **lecture mode**,
+  `/hurricane?loc=en&mode=lecture&scene=9`, walks through three scenes 9 → 7 → 6 (the real part, the
+  imaginary part, the direction of rotation) with the phase portrait and the complex plane first, an
+  exact stop at 24 / 24 / 6 h and one question per scene (Q asks, Q again reveals).
 - **Report a problem**: a link at the bottom of the page (and of `/embed`) opens a new GitHub issue
   prefilled with the page's link, the browser's name and three prompt lines. Nothing is tracked.
 

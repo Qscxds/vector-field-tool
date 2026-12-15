@@ -222,6 +222,25 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       ],
     },
   },
+  {
+    date: "2026-12-14",
+    title: {
+      zh: "飓风模拟器新增课堂模式：三关看懂复特征值的实部、虚部和旋转方向",
+      en: "Lecture mode for the hurricane simulator: three scenes on the real part, the imaginary part and the direction of rotation",
+    },
+    points: {
+      zh: [
+        "新链接 /hurricane?loc=en&mode=lecture&scene=9（普通模式顶栏也有入口）：按 9 → 7 → 6 三关演示，每关都从 (u, v) = (1, 0) m/s 出发，同一个时钟、同一个比例尺。速度相图 (u, v) 和复平面上的特征值占满画面，海面缩成可以折叠（S）的小图。",
+        "9 实部：k = 0 与 k = 0.03，周期都是 23.93 h，第 24 小时速度 1.000 与 0.487 m/s，相图上画出半径 R = U e^(−kt) 的圆。7 虚部：15°、30°、60°N，k = 0.01，周期 46.24 / 23.93 / 13.82 h，第 24 小时速度都是 0.787 m/s。6 方向：南北 30°，特征值都是 −0.03 ± 0.2625i，初始切线 v′(0) = −fU 方向相反，第 6 小时北向速度 −0.835 与 +0.835 m/s。",
+        "进入每一关时 t = 0 并暂停；空格播放，时钟精确停在 24 / 24 / 6 h，再按空格继续；Q 出题（暂停），再按 Q 揭晓公式和数值；←/→ 或 PgUp/PgDn 换关，R 重置，F 全屏。中英文都有；普通模式的 1–9 键和第 6 小时的提问没有变化。",
+      ],
+      en: [
+        "A new link, /hurricane?loc=en&mode=lecture&scene=9 (also linked from the full simulator's top bar), walks through three scenes in the order 9 → 7 → 6, every run starting from (u, v) = (1, 0) m/s on one clock and at one scale. The velocity phase portrait (u, v) and the eigenvalues in the complex plane fill the screen; the sea is a small strip that S folds away.",
+        "9, the real part: k = 0 and k = 0.03 both have the period 23.93 h, and at hour 24 the speeds are 1.000 and 0.487 m/s, with rings of radius R = U e^(−kt) in the phase portrait. 7, the imaginary part: 15°, 30° and 60° N with k = 0.01 have the periods 46.24 / 23.93 / 13.82 h, and all three speeds are 0.787 m/s at hour 24. 6, the direction: at 30° N and 30° S the eigenvalues are both −0.03 ± 0.2625i, yet the initial tangents v′(0) = −fU point opposite ways, and at hour 6 the northward velocity is −0.835 and +0.835 m/s.",
+        "Each scene opens at t = 0, paused; Space plays, the clock stops exactly at 24 / 24 / 6 h and Space goes on; Q asks the scene's question (and pauses), Q again reveals the formula and the numbers; ←/→ or PgUp/PgDn change the scene, R resets, F goes full screen. English and Chinese; the full simulator's keys 1–9 and its hour-6 question are unchanged.",
+      ],
+    },
+  },
 ];
 
 /** The newest `count` entries, newest first (same date: the later entry in the array first). */

@@ -47,7 +47,10 @@ of a linearization share one factor, a center that only rounding made is not cer
 notes, no exact reading during a server render or for a field with t, a checkpoint inside lib/series'
 qpMul, stale snap state, the homoclinic loop cut halfway. Round 14 (AC, 2026-12-11): the Hurricane &
 Ocean Current Simulator, a full-screen classroom presentation at /hurricane (lib/ocean +
-components/ocean; nothing else changed, widget still z-2).
+components/ocean; nothing else changed, widget still z-2). Round 15 (AD, 2026-12-14): the simulator's
+LECTURE MODE, /hurricane?loc=en&mode=lecture&scene=9, three scenes 9 -> 7 -> 6 for a 3-minute slot of a
+student talk on complex eigenvalues (lib/ocean/lecture + components/ocean/LectureSimulator; the full
+simulator and its keys 1-9 unchanged, widget still z-2).
 Repository: <https://github.com/Qscxds/vector-field-tool>.
 
 The consolidated current engineering record is `docs/ENGINEERING-RECORD.md`: architecture, the
@@ -326,19 +329,36 @@ then-current status; use the current section for superseding decisions. Widget v
   `particles` (advection with inline bilinear sampling, rebirth, 12 speed colour buckets), `camera`
   (`particleBoost` = max(1, halfWidth / 55): true speed in the buoy close-up, the factor printed in the
   legend; `closeUpCamera` frames the FRICTIONLESS track over the timeline, the bounding box of the
-  inertial arc (a line on the equator) with margin 1.2 and at least 55 km half-width, independent of
-  k, so a low latitude widens the frame instead of losing the buoy; `approachCamera` is the per-frame
-  exponential approach, no easing, 0.42 s at any frame rate), `scenes` (the nine presentation scenes on keys 1-9: before / during / after / noFriction /
+  inertial arc (a line on the equator) with margin 1.2 and at least `minHalfWidth` (55 km by default; the lecture's
+  sea windows pass 12), independent of k, so a low latitude widens the frame instead of losing the buoy;
+  round 15 `unionCamera`: one map scale for several windows (the union of their frames); `approachCamera` is the per-frame
+  exponential approach, no easing, 0.42 s at any frame rate), `lecture` (round 15, pure: the lecture mode's three
+  scenes 9 / 7 / 6 = frictionCompare / latitudes / hemispheres with THEIR runs and presets (7 keeps
+  k = 0.01), mark 24 / 24 / 6 h, end 48 / 48 / 24 h; `hurricaneEntry` (mode=lecture, scene
+  whitelisted, default 9; no mode = the full simulator), `lectureQuery`; `lectureReducer` (goto / next
+  / back / reset / togglePlay / question / reveal / closeQuestion / tick / seek / rate; entering a
+  scene = t 0, paused, question hidden, a new epoch that clears trails), `advanceLectureClock` (a
+  frame that reaches or steps over the mark stops EXACTLY on it, once; the end stops; Space at the
+  end replays), `lectureKeyCommand` (no modifiers, no repeats, nothing while typing, Space / Enter
+  left to a focused button), `runFacts` / `speedAt` / `turnsAt` / `lectureAnswer` from lib/ocean's
+  existing functions (physics: coriolis, classifyFlow, turnsAfter; run: freeBuoyState, freeSpeed; the
+  initial tangent is the right-hand side at (U, 0))), `scenes` (the nine presentation scenes on keys 1-9: before / during / after / noFriction /
   friction / hemispheres / latitudes / eigen / frictionCompare, each with start, auto-pause, rate,
-  camera, question, and the runs it compares), `globe`, `format`. Tests derive every expectation by
+  camera, question, and the runs it compares), `globe`, `format` (round 15: `trimFixed`,
+  `signedFixed` ("0" for a value that rounds to zero, never a signed zero), `eigenPairText`). Tests derive every expectation by
   hand (the period table, the hour-6 table from the closed form, exactness of the integrator).
   `components/ocean/` (browser only): `HurricaneSimulator.tsx` (the 16:9 stage, ONE clock in a rAF
   loop driving every canvas, React panels from a 10 Hz snapshot, the keyboard: 1-9, Space, R, F, H,
   Q, Z, N, K, arrows, [ ], ?, Esc; a parameter change recomputes the whole history at the current t,
   so dragging k morphs the circle into a spiral), `panels.tsx`, `draw-ocean.ts` (particles, cloud,
   track, coral push arrow, orange velocity arrow), `draw-math.ts` (phase portrait, complex plane,
-  chart), `draw-globe.ts`, `cloud.ts`, `styles.ts` (hs- prefix). `app/hurricane/page.tsx` a thin server
-  page reading ?loc=. Every string is in lib/labels' `ocean` section; not part of app/mcp or the widget.
+  chart; round 15: `drawLecturePhase` with R(t) rings and initial tangents, `drawLectureComplex`, runs
+  told apart by line style and marker as well as colour), `draw-globe.ts`, `cloud.ts`, `styles.ts`
+  (hs- prefix; round 15 `LECTURE_CSS`, hs-lec-), `LectureSimulator.tsx` (round 15: phase portrait and
+  complex plane first, the key formula over a table of the numbers with units, the sea as a foldable
+  strip of windows at ONE map scale (`unionCamera`), the question card; one rAF clock).
+  `app/hurricane/page.tsx` a thin server page reading ?loc= (and ?mode= / ?scene= through
+  `hurricaneEntry`). Every string is in lib/labels' `ocean` section; not part of app/mcp or the widget.
 - `lib/render/` pure geometry: `viewport` (`fitViewport` equal-scale by default, `equalScale: false`
   returns the entered box unchanged so it fills the canvas; cursor-anchored `zoomAt`, `panBy`,
   `resetViewport`), `arrows`, `ticks` (round 12: `chooseTicks` counts with an integer index, at most
