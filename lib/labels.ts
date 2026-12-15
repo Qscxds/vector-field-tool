@@ -473,7 +473,61 @@ export type OceanLabelKey =
   | "dirS"
   | "dirSW"
   | "dirW"
-  | "dirNW";
+  | "dirNW"
+  | "lecBadge"
+  | "lecStep"
+  | "lecBack"
+  | "lecNext"
+  | "lecExit"
+  | "lecOpen"
+  | "lecTitle9"
+  | "lecSub9"
+  | "lecTitle7"
+  | "lecSub7"
+  | "lecTitle6"
+  | "lecSub6"
+  | "lecShort9"
+  | "lecShort7"
+  | "lecShort6"
+  | "lecAnd"
+  | "lecListSep"
+  | "lecStart"
+  | "lecRing"
+  | "lecTangent"
+  | "lecBracketRe"
+  | "lecBracketIm"
+  | "lecSameEigen"
+  | "lecFormulaTitle"
+  | "lecTableTitle"
+  | "lecColLambda"
+  | "lecColPeriod"
+  | "lecColSpeed"
+  | "lecColVelocity"
+  | "lecColTurns"
+  | "lecRunK"
+  | "lecSea"
+  | "lecSeaShow"
+  | "lecSeaHide"
+  | "lecQuestionBtn"
+  | "lecRevealBtn"
+  | "lecHideBtn"
+  | "lecKeys"
+  | "lecMark"
+  | "lecStatusStart"
+  | "lecStatusMark"
+  | "lecStatusPaused"
+  | "lecStatusEnd"
+  | "lecQ9"
+  | "lecQ7"
+  | "lecQ6"
+  | "lecA9"
+  | "lecA9Note"
+  | "lecA7"
+  | "lecA7Note"
+  | "lecA6"
+  | "lecA6Note"
+  | "lecCloseBtn"
+  | "lecSymbols";
 
 export type LabelTable = {
   classification: Record<Classification, string>;
@@ -1516,6 +1570,60 @@ export const LABELS: Record<Locale, LabelTable> = {
       dirSW: "西南",
       dirW: "西",
       dirNW: "西北",
+      lecBadge: "课堂模式",
+      lecStep: "第 {n} / {total} 步",
+      lecBack: "上一步 (←)",
+      lecNext: "下一步 (→)",
+      lecExit: "完整模拟器",
+      lecOpen: "课堂模式 9 → 7 → 6",
+      lecTitle9: "实部：Re λ = −k",
+      lecSub9: "{lat}，k = 0 与 k = {k} h⁻¹，都从 (u, v) = (1, 0) m/s 出发",
+      lecTitle7: "虚部：Im λ = ±f",
+      lecSub7: "{lats}，同一个 k = {k} h⁻¹，都从 (u, v) = (1, 0) m/s 出发",
+      lecTitle6: "同一对特征值，两个半球",
+      lecSub6: "{lats}，k = {k} h⁻¹，都从 (u, v) = (1, 0) m/s 出发",
+      lecShort9: "实部",
+      lecShort7: "虚部",
+      lecShort6: "南北",
+      lecAnd: "与",
+      lecListSep: "、",
+      lecStart: "起点 (1, 0)，t = 0",
+      lecRing: "R = {r} m/s",
+      lecTangent: "v′(0) = {d} (m/s)/h",
+      lecBracketRe: "Re λ = −k = {re}",
+      lecBracketIm: "|Im λ| = |f| = {f}",
+      lecSameEigen: "两者相同：λ = {lam}",
+      lecFormulaTitle: "关键公式",
+      lecTableTitle: "t = {t} h 时的数值",
+      lecColLambda: "特征值 λ (1/h)",
+      lecColPeriod: "周期 T (h)",
+      lecColSpeed: "速度 R (m/s)",
+      lecColVelocity: "(u, v) (m/s)",
+      lecColTurns: "圈数",
+      lecRunK: "k = {k} h⁻¹",
+      lecSea: "海面 · 同一比例尺",
+      lecSeaShow: "展开海面 (S)",
+      lecSeaHide: "折叠 (S)",
+      lecQuestionBtn: "提问 (Q)",
+      lecRevealBtn: "揭晓 (Q)",
+      lecHideBtn: "收起 (Q)",
+      lecKeys: "空格 播放/暂停 · ← → 或 PgUp PgDn 换场 · 9 7 6 直达 · Q 提问/揭晓 · R 重置 · F 全屏 · S 海面",
+      lecMark: "停 {t} h",
+      lecStatusStart: "t = 0，已暂停 · 空格播放",
+      lecStatusMark: "停在 t = {t} h · 空格继续",
+      lecStatusPaused: "已暂停 · 空格继续",
+      lecStatusEnd: "到达终点 · 空格重放",
+      lecQ9: "哪一股洋流会减速？",
+      lecQ7: "哪一股洋流转得最快？",
+      lecQ6: "特征值相同，旋转方向就一定相同吗？",
+      lecA9: "有摩擦（k = {k} h⁻¹）的那股减速；没有摩擦的一直保持 {u} m/s。",
+      lecA9Note: "两者的周期都是 T = 2π/|f| = {T} h：摩擦改变速度，不改变旋转。",
+      lecA7: "{lat} 的那股转得最快：|Im λ| = |f| 最大，周期最短。",
+      lecA7Note: "三者的 Re λ = {re} h⁻¹ 相同，所以速度始终相等：R({t} h) = {r} m/s。",
+      lecA6: "不一定。两者的特征值都是 λ = ({lam}) h⁻¹，旋转方向却相反：由 f 的正负决定。",
+      lecA6Note: "这一对特征值相同，矩阵却不同：A = [[−k, f], [−f, −k]]，两个半球的 f 符号相反。",
+      lecCloseBtn: "关闭",
+      lecSymbols: "U = 1 m/s：起始速度 · k：摩擦系数 (1/h) · f = 2Ω sin φ：科里奥利参数 (1/h)，Ω：地球自转角速度，φ：纬度 · R：速度大小 · T：周期",
     },
   },
   en: {
@@ -2407,6 +2515,60 @@ export const LABELS: Record<Locale, LabelTable> = {
       dirSW: "southwest",
       dirW: "west",
       dirNW: "northwest",
+      lecBadge: "Lecture",
+      lecStep: "Step {n} of {total}",
+      lecBack: "Back (←)",
+      lecNext: "Next (→)",
+      lecExit: "Full simulator",
+      lecOpen: "Lecture mode 9 → 7 → 6",
+      lecTitle9: "The real part: Re λ = −k",
+      lecSub9: "{lat}, k = 0 and k = {k} h⁻¹, both from (u, v) = (1, 0) m/s",
+      lecTitle7: "The imaginary part: Im λ = ±f",
+      lecSub7: "{lats}, the same k = {k} h⁻¹, all from (u, v) = (1, 0) m/s",
+      lecTitle6: "The same eigenvalues in two hemispheres",
+      lecSub6: "{lats}, k = {k} h⁻¹, both from (u, v) = (1, 0) m/s",
+      lecShort9: "Re λ",
+      lecShort7: "Im λ",
+      lecShort6: "N vs S",
+      lecAnd: "and",
+      lecListSep: ", ",
+      lecStart: "start (1, 0) at t = 0",
+      lecRing: "R = {r} m/s",
+      lecTangent: "v′(0) = {d} (m/s)/h",
+      lecBracketRe: "Re λ = −k = {re}",
+      lecBracketIm: "|Im λ| = |f| = {f}",
+      lecSameEigen: "the same for both: λ = {lam}",
+      lecFormulaTitle: "Key formula",
+      lecTableTitle: "Values at t = {t} h",
+      lecColLambda: "eigenvalues λ (1/h)",
+      lecColPeriod: "period T (h)",
+      lecColSpeed: "speed R (m/s)",
+      lecColVelocity: "(u, v) (m/s)",
+      lecColTurns: "turns",
+      lecRunK: "k = {k} h⁻¹",
+      lecSea: "Sea surface · one scale",
+      lecSeaShow: "Show the sea (S)",
+      lecSeaHide: "Fold (S)",
+      lecQuestionBtn: "Question (Q)",
+      lecRevealBtn: "Reveal (Q)",
+      lecHideBtn: "Hide (Q)",
+      lecKeys: "Space play/pause · ← → or PgUp PgDn change scene · 9 7 6 jump · Q question/answer · R reset · F full screen · S sea",
+      lecMark: "stop {t} h",
+      lecStatusStart: "t = 0, paused · Space to play",
+      lecStatusMark: "Stopped at t = {t} h · Space to go on",
+      lecStatusPaused: "Paused · Space to go on",
+      lecStatusEnd: "End of the timeline · Space to replay",
+      lecQ9: "Which current slows down?",
+      lecQ7: "Which current turns fastest?",
+      lecQ6: "Do identical eigenvalues imply the same direction of rotation?",
+      lecA9: "The current with friction (k = {k} h⁻¹) slows down; without friction the speed stays {u} m/s.",
+      lecA9Note: "Both turn with the same period T = 2π/|f| = {T} h: friction changes the speed, not the turning.",
+      lecA7: "The current at {lat} turns fastest: the largest |Im λ| = |f| gives the shortest period.",
+      lecA7Note: "Re λ = {re} h⁻¹ is the same for all three, so their speeds stay equal: R({t} h) = {r} m/s.",
+      lecA6: "No. Both have λ = ({lam}) h⁻¹, yet they turn in opposite directions: the sign of f decides.",
+      lecA6Note: "The pair of eigenvalues is the same, but the matrix is not: A = [[−k, f], [−f, −k]], and f changes sign between the hemispheres.",
+      lecCloseBtn: "Close",
+      lecSymbols: "U = 1 m/s: starting speed · k: friction (1/h) · f = 2Ω sin φ: Coriolis parameter (1/h), Ω: Earth's rotation rate, φ: latitude · R: speed · T: period",
     },
   },
 };

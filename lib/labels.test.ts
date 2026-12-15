@@ -32,7 +32,7 @@ describe("label tables", () => {
   it("placeholders match between languages", () => {
     const placeholders = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
     const zh = LABELS.zh, en = LABELS.en;
-    for (const section of ["tool", "ui", "uniqueness", "stability"] as const) {
+    for (const section of ["tool", "ui", "uniqueness", "stability", "ocean"] as const) {
       for (const key of Object.keys(zh[section]) as Array<keyof typeof zh[typeof section]>) {
         expect(placeholders(zh[section][key]), `${section}.${String(key)}`).toEqual(placeholders(en[section][key]));
       }
