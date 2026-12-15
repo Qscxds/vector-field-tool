@@ -1,11 +1,12 @@
 /**
- * Round 14 (AC): the Hurricane & Ocean Current Simulator, a full-screen presentation. A thin server
- * component: it reads ?loc= and renders the client simulator (components/ocean). Round 15 (AD):
- * ?mode=lecture&scene=9|7|6 opens the lecture mode (lib/ocean/lecture hurricaneEntry; scene defaults to 9).
+ * Round 16 (AE): the ocean-current lab (components/ocean/OceanLab), rebuilt from the course's slides
+ * on complex eigenvalues and stability. A thin server component: ?loc= picks the language and
+ * ?view= the experiment (lib/ocean/experiments oceanEntry; the old ?mode=lecture&scene=9|7|6 links
+ * still open drag, latitude, hemisphere).
  */
 import type { Metadata } from "next";
-import { HurricaneSimulator } from "@/components/ocean/HurricaneSimulator";
-import { hurricaneEntry } from "@/lib/ocean/lecture";
+import { OceanLab } from "@/components/ocean/OceanLab";
+import { oceanEntry } from "@/lib/ocean/experiments";
 import { bilingual } from "@/lib/site-text";
 import { localeFromSearchParam, type SearchParams } from "../site-locale";
 
@@ -17,5 +18,5 @@ export const metadata: Metadata = {
 
 export default async function HurricanePage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  return <HurricaneSimulator initialLocale={localeFromSearchParam(params)} entry={hurricaneEntry(params)} />;
+  return <OceanLab initialLocale={localeFromSearchParam(params)} initialExperiment={oceanEntry(params)} />;
 }

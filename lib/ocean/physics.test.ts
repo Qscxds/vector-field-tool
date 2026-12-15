@@ -6,30 +6,23 @@
  *   6 f = 1.5751 rad, so u = 0.8353 cos(1.5751) = -0.0036, v = -0.8353 sin(1.5751) = -0.8353;
  *   z(6) = 3.6 (1 - e^{-6λ})/λ with λ = 0.03 + 0.26252 i gives 12.86 km east, -12.29 km north
  *   (the table: -0.004, -0.835, 0.835 m/s, 12.86 km, -12.29 km).
- * - For F(s) = F0 + G s from rest: w(t) = F0 (1 - e^{-λt})/λ + G (t/λ - (1 - e^{-λt})/λ²)
- *   (integration by parts), which the exact step must reproduce for linear forcing.
- */
+ *  */
 import { describe, expect, it } from "vitest";
 import {
-  bearing,
   cAbs,
   cDiv,
   cExpNeg,
   cMul,
   cSub,
   classifyFlow,
-  compassIndex,
   coriolis,
   decayFactor,
   eigenvalues,
-  forcedStep,
   freeDisplacement,
   freeVelocity,
   inertialPeriod,
   OMEGA,
   phi1,
-  psi,
-  stepCoefficients,
   turnsAfter,
   type C,
 } from "./physics";
@@ -133,61 +126,17 @@ describe("the free motion (the homogeneous equation)", () => {
   });
 });
 
-describe("the exact step", () => {
-  it("has continuous φ1 and ψ across the series boundary", () => {
+describe("φ1 and turns", () => {
+  it("has a continuous φ1 across the series boundary, equal to the closed form inside it", () => {
     const inside = { re: 0.0999999, im: 0 };
     const outside = { re: 0.1000001, im: 0 };
     expect(phi1(inside).re).toBeCloseTo(phi1(outside).re, 6);
-    expect(psi(inside).re).toBeCloseTo(psi(outside).re, 6);
-    // ψ(0) = 1/2, φ1(0) = 1: the trapezoid rule.
-    expect(psi({ re: 0, im: 0 }).re).toBe(0.5);
     expect(phi1({ re: 0, im: 0 }).re).toBe(1);
-    // Inside the series radius the series must equal the closed forms (1 - e^{-z})/z and
-    // (1 - e^{-z}(1 + z))/z², whose cancellation error there is about eps/|z|² ~ 3e-14.
+    // (1 - e^{-z})/z has a cancellation error of about eps/|z| ~ 3e-15 at |z| = 0.09.
     const z = { re: 0.06, im: 0.07 };
-    const e = cExpNeg(z);
-    const closedPhi = cDiv(cSub({ re: 1, im: 0 }, e), z);
-    const closedPsi = cDiv(cSub({ re: 1, im: 0 }, cMul(e, { re: 1 + z.re, im: z.im })), cMul(z, z));
-    expect(phi1(z).re).toBeCloseTo(closedPhi.re, 12);
-    expect(phi1(z).im).toBeCloseTo(closedPhi.im, 12);
-    expect(psi(z).re).toBeCloseTo(closedPsi.re, 11);
-    expect(psi(z).im).toBeCloseTo(closedPsi.im, 11);
-  });
-
-  it("is exact for linear forcing (any step size)", () => {
-    const p = { k: 0.03, f: coriolis(30) };
-    const lam = { re: p.k, im: p.f };
-    const F0: C = { re: 0.12, im: -0.05 };
-    const G: C = { re: -0.01, im: 0.02 };
-    for (const h of [0.01, 0.2, 1.5]) {
-      const c = stepCoefficients(p, h);
-      let w: C = { re: 0, im: 0 };
-      const n = Math.round(12 / h);
-      for (let s = 1; s <= n; s++) {
-        const f0 = { re: F0.re + G.re * (s - 1) * h, im: F0.im + G.im * (s - 1) * h };
-        const f1 = { re: F0.re + G.re * s * h, im: F0.im + G.im * s * h };
-        w = forcedStep(c, w, f0, f1);
-      }
-      const t = n * h;
-      const e = cExpNeg({ re: lam.re * t, im: lam.im * t });
-      const oneMinus = cSub({ re: 1, im: 0 }, e);
-      const a = cMul(F0, cDiv(oneMinus, lam));
-      const b = cMul(G, cSub(cDiv({ re: t, im: 0 }, lam), cDiv(oneMinus, cMul(lam, lam))));
-      const exact = { re: a.re + b.re, im: a.im + b.im };
-      expect(w.re).toBeCloseTo(exact.re, 11);
-      expect(w.im).toBeCloseTo(exact.im, 11);
-    }
-  });
-});
-
-describe("compass and turns", () => {
-  it("reads velocity as a bearing clockwise from north", () => {
-    expect(bearing(1, 0)).toBe(90);
-    expect(bearing(0, 1)).toBe(0);
-    expect(bearing(0, -1)).toBe(180);
-    expect(bearing(-1, 0)).toBe(270);
-    expect(compassIndex(bearing(-0.0036, -0.8353))).toBe(8); // S
-    expect(compassIndex(359)).toBe(0);
+    const closed = cDiv(cSub({ re: 1, im: 0 }, cExpNeg(z)), z);
+    expect(phi1(z).re).toBeCloseTo(closed.re, 12);
+    expect(phi1(z).im).toBeCloseTo(closed.im, 12);
   });
 
   it("counts inertial turns", () => {
