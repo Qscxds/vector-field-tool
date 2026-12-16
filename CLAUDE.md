@@ -54,7 +54,15 @@ simulator and its keys 1-9 unchanged, widget still z-2). Round 16 (AE, 2026-12-1
 from the course's slides as a white, simple OCEAN-CURRENT LAB: four experiments (drag, latitude,
 hemisphere, explore), all closed form, the velocity plane beside eigenvalues / u over time / position;
 the storm simulator and its lecture mode removed, the old lecture links still open (lib/ocean/
-experiments + components/ocean/OceanLab; widget still z-2).
+experiments + components/ocean/OceanLab; widget still z-2). Round 17 (AF, 2026-12-15): /hurricane now
+serves the FINAL slides "Ekman's equation: how wind moves the ocean": two new views before the round-16
+simulator, the EKMAN SPIRAL (depth as the variable, a 3D water column drawn to scale from Theorem 1,
+latitude / wind / friction A or the slides' three A(z) profiles / a depth to probe, the surface and
+total-flow cards, slide 8's table, Q answers) and WIND STOPS (slide 11: a layer of depth H, modes
+cos(mu_n z) e^(lambda_n t), the column on a clock beside the eigenvalues, the slowest mode handed to
+explore); a bare /hurricane still opens drag (slide 14: Space, 7, 6), drag recolored k = 0 orange /
+k = 0.03 blue (lib/ocean/ekman + ekman-lab, components/ocean/EkmanSpiral / WindStops / draw3d; widget
+still z-2).
 Repository: <https://github.com/Qscxds/vector-field-tool>.
 
 The consolidated current engineering record is `docs/ENGINEERING-RECORD.md`: architecture, the
@@ -312,8 +320,37 @@ then-current status; use the current section for superseding decisions. Widget v
   and the initial values; the result under the pictures), `components/SeriesChart.tsx`
   (drawTimeSeries with no kept curves and the new optional `extras` / `bands`, absent everywhere
   else so the widget is pixel-identical), `components/MathText.tsx` (formulas as HTML).
-- `lib/ocean/` (round 14, rewritten in round 16; pure like lib/core and in lib/architecture.test.ts's
-  PURE_DIRS, OUTSIDE the frozen kernel; no Math.random, no clock) the ocean-current lab's mathematics:
+- `lib/ocean/` (round 14, rewritten in round 16, Ekman added in round 17; pure like lib/core and in
+  lib/architecture.test.ts's PURE_DIRS, OUTSIDE the frozen kernel; no Math.random, no clock) the
+  /hurricane page's mathematics. Round 17: `ekman` (SI units, z up, 0 at the surface; the wind blows
+  north: `windStress(tau)` = i tau; `coriolisSI` exactly 0 at the equator; Theorem 1 `spiralAt` = tau /
+  (rho A m) e^{m z}, m = (1 + i sign f)/d, d = `ekmanDepth` sqrt(2A/|f|), `angleRightOfWind` unwrapped
+  (45 deg + z/d rad, signed: negative = left in the south); Theorem 2 `transport` tau/(i rho f); the slides'
+  three `PROFILES` A(z) by `solveProfile` (RK4 upward from the deep exact exponential, step 0.25 m to
+  800 m, scaled so rho A W'(0) = tau, M by Simpson + the exact tail; `profileAt`); the wind-stop layer
+  (`modeK` = A pi^2/(4H^2), `modeMu`, `modeEigen` -(2n+1)^2 k - i f, the initial state = the layer's
+  steady current `layerSteadyAt` (it vanishes at -H), `modeCoefficient` -2 tau/(rho H lambda_n),
+  `layerSeries` / `seriesAt` (200 terms + the closed-form tail W_s minus the partial sum: exact at t = 0
+  at every depth; later the tail, under 2.5% of the surface current, is damped like mode 200, which
+  fades by e within 10.1 s for every slider setting, so it is an approximation only in the first
+  seconds after the stop; the time factors e^{lambda_n t} are cached per series for the last t asked,
+  once per frame, same values), `windStopAt`,
+  `modeAmplitude`)), `ekman-lab` (views `VIEW_ORDER`
+  spiral, stops, drag, latitude, hemisphere, explore; `labEntry` / `labQuery` (?view=, else
+  oceanEntry: a bare link opens drag); `EkmanControls` lat / A / wind (m/s; `windStressFromSpeed` =
+  1.2 * 0.0013 * U^2) / profile / probe / H with `RANGES` and `snapControls`; `spiralModel` (null at the
+  equator; rows 0, d, 2d, pi d or, for a profile, 0 / 40 / 80 / 160 m; ONE frame so every slider shows:
+  `COLUMN_DEPTH` 200 m for both columns, `spiralRing` = the 1-2-5 ring holding both the current and the
+  slides' 3.6 cm/s, the slides' case `REFERENCE` drawn dashed beside any other (`isReference`)),
+  `stopsModel` (per hour on screen: kh, fh, period, three `modes` with lambda and e-folding time,
+  `at(depth, hours)` (at 0 inside the layer the closed-form W_s, which the series equals), `amplitude`;
+  H 20..200 m), `modesFrame` (the eigenvalue picture's fixed axes per
+  hour: Im ±`MODES_IM_HALF` 0.7, Re to `modesReach` in 1-2-2.5-5 steps), `exploreFromStops` (k snapped,
+  null beyond explore's 0.1 /h);
+  `Camera` / `orbit` / `project` (orthographic, right-handed); `ekmanReducer` (one clock for stops, end
+  `STOPS_END` 48 h, rate); `labKeyCommand` (wraps oceanKeyCommand: 1-4 / 9 7 6 open an experiment from
+  any view, arrows step through the six views, Space / R / [ ] drive the stops clock, Q / Esc the
+  spiral's answers)). Round 16, the one-layer simulator:
   the slab ocean AFTER the wind stops on an f-plane, u' = f v - k u, v' = -f u - k v, t in hours,
   u, v in m/s, f, k in 1/h, positions in km (3.6 km/h per m/s), w = u + i v, eigenvalues -k +- f i
   with eigenvectors (1, i) / (1, -i). Every current starts at (u, v) = (1, 0) at t = 0, so all of it is
@@ -338,6 +375,20 @@ then-current status; use the current section for superseding decisions. Widget v
   (R(24) = e^-0.72 = 0.487, the periods 46.24 / 23.93 / 13.82 h, 0.787 at 24 h, the hour-6 table
   u -0.004, v -+0.835, 12.86 km east / 12.29 km south). `lib/labels-ocean.ts` (round 16) the words:
   experiment names / titles / subtitles, latitudes, lambda, one turn, the class line, the answers.
+  `lib/labels-ekman.ts` (round 17) the Ekman views' words (`cmText` two significant digits and
+  1.2 × 10⁻⁵ below 0.01 cm/s, right / left of the wind, the table rows, the cards, the answers with the
+  root 1 + i / 1 − i, lambda per hour, the one-layer line with a signed f), every sentence in lib/labels'
+  `ekman` section. Round 17 components: `EkmanSpiral.tsx`, `WindStops.tsx`, `draw3d.ts` (`drawColumn`:
+  the water column, sea surface, depth axis with the d tick, fading arrows, the spiral of their tips,
+  probe ring, wind / surface / total arrows, dashed start curve and still water for the wind stops,
+  the dashed `ghost` (the slides' case) at the same scale; `drawModes`: slide 11's eigenvalue picture
+  in `modesFrame` with numbers per hour, the labels on the far side of the axis from the points).
+  Layout of both Ekman views: grid areas "fig ctl" / "fig read" (the controls above the readings,
+  beside the picture; one column "ctl" "fig" "read" at <= 860 px); the spiral's answers sit under the
+  picture, whose canvas shrinks for them; the wind stops' modes table sits under its column; both
+  views have the 3D / from-above switch (one shared camera). `ui.tsx` (PlotCanvas with an optional drag for the
+  orbit, Slider, focus helpers, the root font size), shared with OceanLab. Drag's currents are rust
+  (k = 0, "orange" in the slides' notes) and the new tone blue (k = 0.03, triangle marker).
   `components/ocean/` (browser only, round 16): `OceanLab.tsx` (white, laid out like the course's
   slides: the question as the title, the model on the right, the velocity plane (u, v) left, a
   switch Eigenvalues / u over time / Position right with the table of the numbers at the current t
@@ -345,8 +396,10 @@ then-current status; use the current section for superseding decisions. Widget v
   Show the answer, Restart), `charts.ts` (canvas: frame with lib/render ticks, the slides' teal circle /
   rust diamond / navy square markers, coincident markers nested, start dot, hemisphere arrows),
   `styles.ts` (`OC_CSS`, oc- prefix, sizes in em of a root size from the window).
-  `app/hurricane/page.tsx` a thin server page reading ?loc= and ?view= (`oceanEntry`). Every string
-  is in lib/labels' `ocean` section; not part of app/mcp or the widget. The round 14-15 storm
+  `app/hurricane/page.tsx` a thin server page reading ?loc= and ?view= (`labEntry`). Every string
+  is in lib/labels' `ocean` and `ekman` sections; not part of app/mcp or the widget. Since round 17
+  OceanLab is the shell of all six views (navigation in two groups, one key handler, one rAF clock for
+  the view on screen, the URL). The round 14-15 storm
   simulator (particles, cloud, globe, keys 1-9, lecture mode) was removed in round 16.
 - `lib/render/` pure geometry: `viewport` (`fitViewport` equal-scale by default, `equalScale: false`
   returns the entered box unchanged so it fills the canvas; cursor-anchored `zoomAt`, `panBy`,

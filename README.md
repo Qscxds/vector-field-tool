@@ -128,15 +128,20 @@ parameters and results to explanations. The site is English by default; Chinese 
 - **PNG export** at 2x with a one-line footer (equation, entered and displayed ranges when they
   differ, snapshot time, origin).
 - **Touch**: pinch to zoom, one-finger pan, tap to preview, long press to keep, double tap to reset.
-- **Ocean currents after a hurricane** at `/hurricane`: a simple classroom lab that follows the
-  course's slides on complex eigenvalues and stability. After the wind stops, `u' = f v − k u`,
-  `v' = −f u − k v` with `λ = −k ± i f` and `f = 2Ω sin φ`; every current starts at 1 m/s due east.
-  Three experiments, each a question: **drag** (k = 0 vs. 0.03 at 30° N: which current slows down?),
-  **latitude** (15°, 30°, 60° N: which turns fastest?), **hemisphere** (30° N vs. 30° S: can identical
-  eigenvalues give opposite turns?); a fourth, **explore**, has sliders for k and the latitude. The velocity plane
-  (u, v) sits beside the eigenvalues, u over time or the buoy's position, with a table of the numbers;
-  the clock stops exactly at 24 / 24 / 6 h and Q shows the answer. Keys: 1–4 (and the slides' 9 / 7 / 6),
-  ←/→, Space, R, Q, F, E / T / P, [ ]. Link one with `?view=drag|latitude|hemisphere|explore`.
+- **Ekman's equation: how wind moves the ocean** at `/hurricane`, a classroom demo that follows the
+  course's final slides. **Ekman spiral**: the steady wind's current `A W'' = i f W`, `ρ A W'(0) = τ`,
+  `W → 0` deep down (`W = u + iv`, `d = √(2A/|f|)`), drawn to scale in a 3D water column you can turn or
+  see from above; the latitude, the wind speed U₁₀ (|τ| = ρₐ C_D U₁₀²), the friction A (or one of the
+  slides' three profiles A(z)) and a depth to look at are sliders; the column is always 200 m deep and
+  the slides' case is drawn dashed beside any other, so every slider visibly changes the picture; the
+  surface current (45° to the right of the wind in the north) and the total flow (90°, for any
+  friction) are two cards, and the slides' table gives 0, d, 2d, πd. **Wind stops**: a layer of depth H, modes `cos(μₙ z) e^(λₙ t)` with
+  `λₙ = −(2n+1)² k − i f`, `k = Aπ²/(4H²)`; the column turns and fades on a clock beside the eigenvalues.
+  **Simulator**: the slides' one-layer model `u' = f v − k u`, `v' = −f u − k v` (the slowest mode) with
+  four experiments, **drag** (k = 0 orange vs. 0.03 blue), **latitude**, **hemisphere** and **explore**;
+  a bare `/hurricane` opens drag, Space plays, 7 and 6 open latitude and hemisphere (the slides' keys),
+  1–4 also work. ←/→ step through the views, Q shows answers, F goes full screen. Link a view with
+  `?view=spiral|stops|drag|latitude|hemisphere|explore`.
 - **Report a problem**: a link at the bottom of the page (and of `/embed`) opens a new GitHub issue
   prefilled with the page's link, the browser's name and three prompt lines. Nothing is tracked.
 

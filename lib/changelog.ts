@@ -260,6 +260,27 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       ],
     },
   },
+  {
+    date: "2026-12-15",
+    title: {
+      zh: "Ekman 方程：深度成了变量，螺旋画成三维",
+      en: "Ekman's equation: depth is a variable and the spiral is drawn in 3D",
+    },
+    points: {
+      zh: [
+        "/hurricane 改为服务课件《Ekman's equation: how wind moves the ocean》。新视图「Ekman 螺旋」：一根水柱按定理 1 的公式按比例画成三维（可拖动旋转，也可俯视），每个深度一支箭头；纬度、风速（|τ| = ρₐ C_D U₁₀²）、摩擦 A 和要查看的深度都是滑块，表层流和总输运两张卡片、课件第 8 页的深度表（30°N、A = 0.1、8 m/s：3.6 / 1.3 / 0.49 / 0.16 cm/s，45° / 102° / 160° / 225°）随之变化。水柱固定画到 200 m 深，课件第 8 页的情形用虚线画在同一比例上，所以每个滑块都看得出变化：A 越大螺旋越深，纬度越高越浅，风越小箭头越短。",
+        "课件第 10 页的三种摩擦剖面 A(z)（各深度相同、越深越弱、越深越强）也能切换：表层偏角 45.0° / 52.7° / 35.8°，总输运都是 90.0°（定理 2）。Q 显示两个问题的答案；南半球改为偏左。",
+        "新视图「风停之后」（第 11 页）：深度 H 的一层水，模态 cos(μₙ z) e^(λₙ t)，λₙ = −(2n+1)² k − i f；三维水柱随时间转动并衰减（H 以下是静止的水），复平面按每小时的真实刻度画出 λ₀、λ₁、λ₂ 和 Im λ = −f 这条线（纬度移动这条线，A 和 H 沿线移动三个点），表格给出每个模态的衰减时间和此刻的大小；最慢的 n = 0 就是模拟器的模型，一键用同样的 k 和纬度打开自由探索。",
+        "单层模拟器保留在「模拟器」一组里，第 14 页的流程不变：打开 /hurricane 就是阻尼实验，空格播放，7 与 6 打开纬度与半球；阻尼实验改成课件讲稿说的颜色：k = 0 橙色，k = 0.03 蓝色。←/→ 在六个视图之间切换。",
+      ],
+      en: [
+        "/hurricane now serves the slides \"Ekman's equation: how wind moves the ocean\". A new view, Ekman spiral, draws a water column in 3D to scale from Theorem 1's formula (drag to turn it, or look from above), one arrow per depth; the latitude, the wind (|τ| = ρₐ C_D U₁₀²), the friction A and a depth to look at are sliders, and two cards (surface current, total flow) and slide 8's table (30° N, A = 0.1, 8 m/s: 3.6 / 1.3 / 0.49 / 0.16 cm/s at 45° / 102° / 160° / 225°) follow them. The column is always drawn 200 m deep and slide 8's case is drawn dashed at the same scale, so every slider visibly changes the picture: a larger A reaches deeper, a higher latitude stays shallower, a weaker wind gives shorter arrows.",
+        "Slide 10's three friction profiles A(z) (the same at every depth, weaker with depth, stronger with depth) can be switched: the surface current turns 45.0° / 52.7° / 35.8°, the total flow 90.0° in all three (Theorem 2). Q shows the answers to the two questions; south of the equator everything turns left.",
+        "A new view, Wind stops (slide 11): a layer of depth H, modes cos(μₙ z) e^(λₙ t) with λₙ = −(2n+1)² k − i f; the 3D column turns and fades over time (still water below H), the complex plane shows λ₀, λ₁, λ₂ per hour on the line Im λ = −f (the latitude moves the line, A and H move the points along it), and a table gives each mode's fading time and size now. The slowest mode, n = 0, is the simulator's model, and one button opens explore with the same k and latitude.",
+        "The one-layer simulator stays as the Simulator group and slide 14's flow is unchanged: /hurricane opens on drag, Space plays, 7 and 6 open latitude and hemisphere. Drag now uses the colors of the slide's notes: k = 0 orange, k = 0.03 blue. ←/→ step through all six views.",
+      ],
+    },
+  },
 ];
 
 /** The newest `count` entries, newest first (same date: the later entry in the array first). */
