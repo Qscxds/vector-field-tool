@@ -318,19 +318,16 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
   over(windName, surfaceName, windName);
   over(surfaceName, totalName, totalName);
   over(windName, totalName, totalName);
-  const apart = (n: Name, m: Name | null): number => (m ? ramp(Math.max(Math.abs(n.x - m.x) - (n.w + m.w) / 2, Math.abs(n.y - m.y) - (n.h + m.h) / 2) / fs, -0.5, -0.15) : 1);
+  // The space between two boxes, em; negative where they overlap. A name's own box is a little larger than it.
+  const space = (n: Box, m: Box): number => Math.max(Math.abs(n.x - m.x) - (n.w + m.w) / 2, Math.abs(n.y - m.y) - (n.h + m.h) / 2) / fs;
+  const apart = (n: Name, m: Name | null): number => (m ? ramp(space(n, m), -0.5, -0.15) : 1);
   windName.alpha = apart(windName, surfaceName);
   if (totalName) totalName.alpha = Math.min(apart(totalName, surfaceName), 1 - windName.alpha * (1 - apart(totalName, windName)));
 
   // Whatever else is written gives way to what is more important: to these names first, then each mark to the
   // ones placed before it. `clear` is how visible a mark may be there, 0 where the two touch.
   const taken: (Box & { alpha: number })[] = [windName, totalName, surfaceName].filter((n) => n !== null);
-  const clear = (mark: Box): number =>
-    taken.reduce((least, n) => {
-      const dx = Math.max(0, Math.abs(mark.x - n.x) - (mark.w + n.w) / 2);
-      const dy = Math.max(0, Math.abs(mark.y - n.y) - (mark.h + n.h) / 2);
-      return Math.min(least, 1 - n.alpha * (1 - ramp(Math.hypot(dx, dy) / fs, 0, 0.35)));
-    }, 1);
+  const clear = (mark: Box): number => taken.reduce((least, n) => Math.min(least, 1 - n.alpha * (1 - ramp(space(mark, n), -0.25, 0.05))), 1);
 
   // The rings' numbers stand on the radius that points away from the total flow, left in the north and right
   // in the south, with the unit once outside the rim (at the picture's edge when the rim is beyond it).
