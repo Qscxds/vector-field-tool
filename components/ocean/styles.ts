@@ -3,13 +3,14 @@
  * white ground, Arial, navy #0B2D41 for titles, #1C4254 for text, #506C79 for notes, teal #007976
  * and rust #C54A22 for the currents, #C4DCE1 for rules. No gradients, glows or shadows. Every size
  * is in em of a root size taken from the window, so a projector at 1920 x 1080 and a laptop at
- * 1280 x 720 show the same layout.
+ * 1280 x 720 show the same layout. The top bar never cuts its title or subtitle: where the tabs do
+ * not fit beside them they take a second row (at most 860 px: title and tools, then the tabs).
  */
 export const OC_CSS = `
 .oc-root { position: fixed; inset: 0; overflow: auto; background: #ffffff; color: #1C4254; font-family: Arial, "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: clamp(12px, min(1.05vw, 1.95vh), 22px); line-height: 1.35; }
 .oc-page { box-sizing: border-box; height: 100%; min-height: 34em; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: 0.85em; padding: 0.9em 2.2em 0.6em; }
-.oc-top { display: flex; align-items: center; gap: 1.5em; padding-bottom: 0.55em; border-bottom: 1px solid #DCE7EA; }
-.oc-brand { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 0.7em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em 1.5em; padding-bottom: 0.55em; border-bottom: 1px solid #DCE7EA; }
+.oc-brand { flex: 1 0 auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.7em; white-space: nowrap; }
 .oc-brand b { color: #0B2D41; }
 .oc-brand span { color: #506C79; }
 .oc-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25em; }
@@ -19,7 +20,7 @@ export const OC_CSS = `
 .oc-tab:hover { color: #0B2D41; background: #F0F5F6; }
 .oc-tab[aria-pressed="true"] { color: #ffffff; background: #0B2D41; }
 .oc-key { font-size: 0.82em; opacity: 0.65; margin-right: 0.45em; }
-.oc-tools { display: flex; gap: 1em; }
+.oc-tools { display: flex; gap: 1em; margin-left: auto; }
 .oc-link { appearance: none; border: 0; background: none; font: inherit; color: #007976; padding: 0.2em 0; cursor: pointer; white-space: nowrap; }
 .oc-link:hover { text-decoration: underline; }
 .oc-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 2em; }
@@ -117,7 +118,8 @@ export const OC_CSS = `
 @media (max-width: 860px) {
   .oc-root { font-size: 14px; }
   .oc-page { height: auto; min-height: 0; padding: 0.8em 1em; }
-  .oc-top { flex-wrap: wrap; }
+  .oc-brand { flex: 1 1 0; }
+  .oc-tabs { order: 1; flex-basis: 100%; }
   .oc-head { flex-direction: column; align-items: flex-start; gap: 0.6em; }
   .oc-model { text-align: left; white-space: normal; }
   .oc-group { margin-left: 0; padding-left: 0; border-left: 0; }
