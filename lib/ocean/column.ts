@@ -60,8 +60,13 @@ export function zoomBy(cam: Camera, factor: number): Camera {
 /**
  * The zoom factor of one wheel event: a notch of a mouse wheel (100 pixels, or 3 lines in Firefox) is
  * one ZOOM_STEP, away from the person enlarges, and a touchpad's small steps add up to the same.
+ *
+ * `pinch` is a wheel event with Ctrl, which is how browsers report two fingers on a touchpad: they send
+ * −100 ln s pixels for fingers that move apart by the factor s, so the picture grows by the same s.
+ * A mouse wheel turned with Ctrl held sends 100 pixels at once and stays at one ZOOM_STEP.
  */
-export function wheelZoom(deltaY: number, deltaMode: number): number {
+export function wheelZoom(deltaY: number, deltaMode: number, pinch = false): number {
+  if (pinch && deltaMode === 0) return Math.min(ZOOM_STEP, Math.max(1 / ZOOM_STEP, Math.exp(-deltaY / 100)));
   const notches = deltaMode === 1 ? deltaY / 3 : deltaMode === 2 ? deltaY : deltaY / 100;
   return Math.pow(ZOOM_STEP, -Math.min(3, Math.max(-3, notches)));
 }
@@ -85,9 +90,68 @@ export function project(cam: Pick<Camera, "yaw" | "pitch">, east: number, north:
 }
 
 // ---------------------------------------------------------------------------------------------
-// The body on a canvas.
+// The hand on the picture: one pointer turns it, two fingers zoom it.
 
 export type Point = { x: number; y: number };
+
+/** How far a finger may slide, px, before it turns the picture: the first of two fingers lands early. */
+export const FINGER_SLACK = 6;
+
+export type Hand = {
+  /** Where every pointer held down was last seen. */
+  held: ReadonlyMap<number, Point>;
+  /** Two fingers have been down since the picture was last let go: the one that stays turns nothing. */
+  pinched: boolean;
+  /** The single pointer is turning the picture. */
+  turning: boolean;
+};
+export const NO_HAND: Hand = { held: new Map(), pinched: false, turning: false };
+
+export type HandEvent = { type: "down"; id: number; at: Point; finger: boolean } | { type: "move"; id: number; at: Point } | { type: "up"; id: number };
+export type HandResult = { hand: Hand; turn?: { dx: number; dy: number }; zoom?: number };
+
+/**
+ * One pointer event. A mouse or a pen turns the picture at once, a finger after FINGER_SLACK px (from
+ * there on, so nothing jumps). Two fingers zoom by how far they move apart, and from the moment the second
+ * one lands until all are lifted nothing turns: they never lift together, and the last one would tilt
+ * the picture seen from above.
+ */
+export function handStep(h: Hand, e: HandEvent): HandResult {
+  if (e.type === "up") {
+    if (!h.held.has(e.id)) return { hand: h };
+    const held = new Map(h.held);
+    held.delete(e.id);
+    return { hand: held.size === 0 ? NO_HAND : { ...h, held, turning: false } };
+  }
+  const held = new Map(h.held);
+  if (e.type === "down") {
+    held.set(e.id, e.at);
+    return { hand: { held, pinched: h.pinched || held.size > 1, turning: held.size === 1 && !e.finger } };
+  }
+  const p = held.get(e.id);
+  const q = e.at;
+  if (!p || (q.x === p.x && q.y === p.y)) return { hand: h };
+  if (held.size === 1 && !h.pinched && !h.turning && Math.hypot(q.x - p.x, q.y - p.y) < FINGER_SLACK) return { hand: h };
+  held.set(e.id, q);
+  const hand = { ...h, held };
+  if (held.size === 1) {
+    if (h.pinched) return { hand };
+    return h.turning ? { hand, turn: { dx: q.x - p.x, dy: q.y - p.y } } : { hand: { ...hand, turning: true } };
+  }
+  if (held.size !== 2) return { hand };
+  let zoom: number | undefined;
+  for (const [id, other] of held) {
+    if (id === e.id) continue;
+    const before = Math.hypot(p.x - other.x, p.y - other.y);
+    const after = Math.hypot(q.x - other.x, q.y - other.y);
+    if (before > 0 && after > 0) zoom = after / before;
+  }
+  return zoom === undefined ? { hand } : { hand, zoom };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The body on a canvas.
+
 export type Pads = { x: number; top: number; bottom: number };
 /** Pixels per disc radius and where the surface centre is, px. */
 export type Frame = { scale: number; cx: number; cy: number };
@@ -115,9 +179,10 @@ export function place(f: Frame, cam: Camera, east: number, north: number, up: nu
  * The centre of an arrow's name (a box name.w × name.h): `gap` px beyond the tip b, in the arrow's own
  * direction, so it goes round with the arrow. Where the tip comes near the picture's edge or passes it,
  * the name stays inside and moves beside the shaft, to the right of the arrow's direction on the screen
- * (side 1) or to its left (−1). It moves without a jump, whatever is dragged.
+ * (side 1) or to its left (−1). `beside` asks for that from 0 (no) to 1 (level with the tip), for an arrow
+ * that shares its line with another one. The name moves without a jump, whatever is dragged.
  */
-export function tipName(a: Point, b: Point, box: { w: number; h: number }, name: { w: number; h: number }, gap: number, side: 1 | -1): Point {
+export function tipName(a: Point, b: Point, box: { w: number; h: number }, name: { w: number; h: number }, gap: number, side: 1 | -1, beside = 0): Point {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   const u = len > 1e-6 ? { x: (b.x - a.x) / len, y: (b.y - a.y) / len } : { x: 0, y: -1 };
   const along = (Math.abs(u.x) * name.w + Math.abs(u.y) * name.h) / 2;
@@ -125,16 +190,48 @@ export function tipName(a: Point, b: Point, box: { w: number; h: number }, name:
   // How far from a the name's centre can go along the arrow with its box still inside the picture.
   const reach = (from: number, dir: number, size: number, half: number): number =>
     dir > 1e-9 ? (size - half - from) / dir : dir < -1e-9 ? (half - from) / dir : Infinity;
-  const want = len + gap + along;
+  const beyond = len + gap + along;
+  const want = beyond - beside * (gap + along);
   const t = Math.min(want, Math.max(0, Math.min(reach(a.x, u.x, box.w, name.w / 2), reach(a.y, u.y, box.h, name.h / 2))));
-  // Fully beside the shaft once it has been pushed back by the gap and half its height: it would cover
-  // the arrow's head otherwise.
-  const aside = Math.min(1, (want - t) / (gap + name.h / 2)) * (across + gap) * side;
+  // Pushed back by the gap its near edge is level with the tip: by then it stands clear of the shaft, by
+  // half its own extent across. Pushed back further it keeps the gap there too.
+  const aside = Math.min(across + gap, ((beyond - t) * across) / gap) * side;
   const keep = (v: number, size: number, half: number) => Math.min(Math.max(v, half), Math.max(half, size - half));
   return {
     x: keep(a.x + u.x * t - u.y * aside, box.w, name.w / 2),
     y: keep(a.y + u.y * t + u.x * aside, box.h, name.h / 2),
   };
+}
+
+/**
+ * How much two arrows from the surface centre share one line (1: their directions on the disc are at most
+ * 12° apart, 0: 24° or more). Their names then stand beside them, one on each side, instead of
+ * beyond the tips, where the longer arrow runs through the shorter one's name. On a slowly
+ * turning world, on the equator and in a wind's first hours the current runs straight downwind.
+ */
+export function sharedLine(degreesApart: number): number {
+  return Math.min(1, Math.max(0, (24 - Math.abs(degreesApart)) / 12));
+}
+
+/** The speeds the scale line can mark, cm/s: the rim and, for a closer look, some nearer the centre. */
+const SCALE_SPEEDS: readonly number[] = [DISC_SPEED * 100, 2, 1, 0.5];
+
+/**
+ * The marks on the line from the surface centre to the rim: speed in cm/s, distance from the centre in px,
+ * and how strongly it shows. The rim's 5 cm/s is the only one while it is in the picture (`room` px from
+ * the centre). Zoomed in past that, the largest speed still inside takes over, each fading over `fade` px
+ * at the edge: there is always a length to measure by, and every mark keeps its place on the disc.
+ */
+export function scaleMarks(pxPerRadius: number, room: number, fade: number): { speed: number; x: number; alpha: number }[] {
+  const marks: { speed: number; x: number; alpha: number }[] = [];
+  let left = 1;
+  for (const speed of SCALE_SPEEDS) {
+    const x = (speed / SCALE_SPEEDS[0]) * pxPerRadius;
+    const inside = Math.min(1, Math.max(0, (room - x) / fade));
+    if (left * inside > 0) marks.push({ speed, x, alpha: left * inside });
+    left *= 1 - inside;
+  }
+  return marks;
 }
 
 /**
