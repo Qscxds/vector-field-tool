@@ -12,7 +12,7 @@
  * often drawn SHORTER (at a wind of 9 m/s an arrow of 91% of the disc, at 10 m/s one of 56%), in 31% of
  * all pairs of wind settings. Sliding, the fastest current of the settings is never drawn shorter when it
  * gets faster. (On a tilted sea the rim is the sum of the wind's and the tilt's fastest, a bound the current
- * may stay under, so there this holds only nearly.)
+ * may stay well under, so there a faster one can be drawn shorter.)
  *
  * Model units: the disc's radius is 1, x east, y north, z up, the surface centre at the origin. The
  * camera is orthographic. Pure: components/ocean/draw3d only draws.
