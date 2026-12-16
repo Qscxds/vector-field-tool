@@ -1,23 +1,34 @@
 "use client";
 /**
  * Round 16 (AE), shared since round 17 (AF): the small pieces every view of /hurricane uses: a canvas
- * that fills its box (optionally turned by dragging), the focus rules that keep Space for the clock,
- * and the root font size every canvas is measured in.
+ * that fills its box (optionally turned by dragging and, since round 18, zoomed by the wheel or two
+ * fingers), the focus rules that keep Space for the clock, a labelled slider, and the root font size
+ * every canvas is measured in.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { wheelZoom, type Point } from "@/lib/ocean/column";
 import type { KeyTarget } from "@/lib/ocean/experiments";
 
 export type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
+/** Does a part of the page around `el` scroll? Then a plain wheel belongs to it, not to the picture. */
+function insideScroller(el: HTMLElement): boolean {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY)) return true;
+  }
+  return false;
+}
+
 /**
  * A canvas that fills its box at the device's pixel ratio and redraws whenever `draw` changes. With
- * `onDrag` a pointer drag reports its movement in CSS pixels (the 3D column turns with it).
+ * `onDrag` a pointer drag reports its movement in CSS pixels (the 3D column turns with it); with `onZoom`
+ * the wheel, a touchpad's pinch and two fingers report a factor.
  */
-export function PlotCanvas({ draw, label, onDrag }: { draw: Draw; label: string; onDrag?: (dx: number, dy: number) => void }) {
+export function PlotCanvas({ draw, label, onDrag, onZoom }: { draw: Draw; label: string; onDrag?: (dx: number, dy: number) => void; onZoom?: (factor: number) => void }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const last = useRef<{ id: number; x: number; y: number } | null>(null);
+  const held = useRef(new Map<number, Point>());
 
   useLayoutEffect(() => {
     const el = boxRef.current;
@@ -47,28 +58,49 @@ export function PlotCanvas({ draw, label, onDrag }: { draw: Draw; label: string;
     draw(ctx, size.w, size.h);
   }, [size, draw]);
 
+  // React's onWheel is passive, so it could not keep the page still: a listener of our own.
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || !onZoom) return;
+    const onWheel = (e: WheelEvent) => {
+      // Ctrl is what a touchpad's pinch sends; without it a page that scrolls keeps its wheel.
+      if (!e.ctrlKey && insideScroller(el)) return;
+      e.preventDefault();
+      if (e.deltaY !== 0) onZoom(wheelZoom(e.deltaY, e.deltaMode));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [onZoom]);
+
+  const release = (e: ReactPointerEvent<HTMLDivElement>) => {
+    held.current.delete(e.pointerId);
+  };
   const drag = onDrag
     ? {
         onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
           if (e.button !== 0) return;
-          last.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          held.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
           e.currentTarget.setPointerCapture(e.pointerId);
         },
         onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
-          const p = last.current;
-          if (!p || p.id !== e.pointerId) return;
-          const dx = e.clientX - p.x;
-          const dy = e.clientY - p.y;
-          if (dx === 0 && dy === 0) return;
-          last.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-          onDrag(dx, dy);
+          const p = held.current.get(e.pointerId);
+          if (!p) return;
+          const q = { x: e.clientX, y: e.clientY };
+          if (q.x === p.x && q.y === p.y) return;
+          held.current.set(e.pointerId, q);
+          if (held.current.size === 1) return onDrag(q.x - p.x, q.y - p.y);
+          // Two fingers: the factor is how far they moved apart.
+          if (held.current.size !== 2 || !onZoom) return;
+          for (const [id, other] of held.current) {
+            if (id === e.pointerId) continue;
+            const before = Math.hypot(p.x - other.x, p.y - other.y);
+            const after = Math.hypot(q.x - other.x, q.y - other.y);
+            if (before > 0 && after > 0) onZoom(after / before);
+          }
         },
-        onPointerUp: () => {
-          last.current = null;
-        },
-        onPointerCancel: () => {
-          last.current = null;
-        },
+        onPointerUp: release,
+        onPointerCancel: release,
+        onLostPointerCapture: release,
       }
     : {};
 
@@ -115,7 +147,7 @@ export function useRootFontPx(ref: RefObject<HTMLElement | null>): number {
   return fs;
 }
 
-/** A labelled slider of the controls row. */
+/** A slider of the controls column: its name and value on one line, the slider under them, a note below. */
 export function Slider({
   label,
   value,
@@ -123,6 +155,7 @@ export function Slider({
   max,
   step,
   output,
+  note,
   onChange,
 }: {
   label: string;
@@ -131,13 +164,17 @@ export function Slider({
   max: number;
   step: number;
   output: string;
+  note?: string | null;
   onChange: (v: number) => void;
 }) {
   return (
-    <label className="oc-slider">
-      <span>{label}</span>
-      <input type="range" onPointerUp={releaseFocus} min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      <output>{output}</output>
-    </label>
+    <div className="oc-field">
+      <label>
+        <span>{label}</span>
+        <output>{output}</output>
+        <input type="range" onPointerUp={releaseFocus} min={min} max={max} step={step} value={value} aria-valuetext={output} onChange={(e) => onChange(Number(e.target.value))} />
+      </label>
+      {note ? <p className="oc-aside">{note}</p> : null}
+    </div>
   );
 }

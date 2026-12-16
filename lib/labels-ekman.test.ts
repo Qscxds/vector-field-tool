@@ -1,5 +1,5 @@
 /**
- * Round 17 (AF): the Ekman views' formatters. Expectations derived by hand from the final slides'
+ * Round 17 (AF), round 18 (AG): the Ekman views' formatters. Expectations derived by hand from the final slides'
  * numbers (slide 8 at 30° N, A = 0.1 m²/s, an 8 m/s wind: τ = 1.2 · 0.0013 · 64 = 0.09984 N/m²,
  * d = √(2A/f) = √(0.2 / 7.2921e-5) = 52.37 m) and slide 11 (k = Aπ²/(4H²) per second; per hour at
  * H = 100: 0.1 · 9.8696 / 40000 · 3600 = 0.0888).
@@ -7,6 +7,8 @@
 import { describe, expect, it } from "vitest";
 import { labels } from "./labels";
 import {
+  blowNoteText,
+  blowText,
   cmText,
   hoursText,
   lambdaHourText,
@@ -18,9 +20,13 @@ import {
   rowDepthText,
   sigText,
   spiralAnswers,
+  stressText,
   surfaceCardText,
+  tiltNoteText,
+  tiltText,
   totalCardText,
-  windText,
+  worldFactsText,
+  worldName,
 } from "./labels-ekman";
 import { EKMAN_DEFAULTS, spiralModel, stopsModel } from "./ocean/ekman-lab";
 
@@ -113,9 +119,39 @@ describe("three significant digits for the stress and the total flow", () => {
     expect(sigText(-1.335759)).toBe("−1.34");
     expect(sigText(373.8)).toBe("374");
     expect(sigText(0)).toBe("0");
-    expect(windText(en, 8)).toBe("8 m/s, |τ| = 0.0998 N/m²");
-    expect(windText(en, 1)).toBe("1 m/s, |τ| = 0.00156 N/m²");
-    expect(windText(zh, 8)).toBe("8 m/s，|τ| = 0.0998 N/m²");
+    expect(stressText(en, 8)).toBe("|τ| = 0.0998 N/m²");
+    expect(stressText(zh, 1)).toBe("|τ| = 0.00156 N/m²");
+  });
+});
+
+describe("the words of round 18: worlds, the hours of wind, the tilted sea", () => {
+  it("names each world with its turn and its gravity, an imagined ocean as imagined", () => {
+    expect([worldName(en, "earth"), worldName(en, "mars"), worldName(zh, "moon")]).toEqual(["Earth", "Mars", "月球"]);
+    expect(worldFactsText(en, "earth", 8)).toBe("One turn in 23.9 h, gravity 9.8 m/s².");
+    // The same pull in Martian air: 8 √(1.2 / 0.016) = 69.28, said as about 69 m/s; 25 m/s gives 216.5 → 220.
+    expect(worldFactsText(en, "mars", 8)).toContain("If Mars had an ocean: one turn in 24.6 h, gravity 3.7 m/s²");
+    expect(worldFactsText(en, "mars", 8)).toContain("about 69 m/s");
+    expect(worldFactsText(en, "mars", 25)).toContain("about 220 m/s");
+    // 655.72 h / 24 = 27.32 days.
+    expect(worldFactsText(en, "moon", 8)).toContain("If the Moon had an ocean: one turn in 655.7 h (27.3 days), gravity 1.6 m/s²");
+    expect(worldFactsText(zh, "moon", 8)).toContain("655.7 h（27.3 天）");
+  });
+
+  it("says how long the wind blew and what it made of the slowest mode", () => {
+    expect([blowText(en, 12), blowText(en, Infinity), blowText(zh, Infinity)]).toEqual(["12 h", "until steady", "直到定常"]);
+    // |1 − e^{λ₀ · 12 h}| = 1.3444 of the steady size.
+    expect(blowNoteText(en, stopsModel({ ...EKMAN_DEFAULTS, blow: 12 }))).toContain("134%");
+    expect(blowNoteText(en, stopsModel(EKMAN_DEFAULTS))).toBe("By the stop the current has settled and no longer changes.");
+  });
+
+  it("says where the tilt drives the water, and why a flat sea has no g", () => {
+    expect([tiltText(en, 0), tiltText(en, 2.5), tiltText(en, 3)]).toEqual(["flat", "2.5 cm per 100 km", "3 cm per 100 km"]);
+    const note = (patch: Partial<typeof EKMAN_DEFAULTS>) => tiltNoteText(en, stopsModel({ ...EKMAN_DEFAULTS, ...patch }));
+    expect(note({})).toContain("g is not in the equation");
+    // 75.63° at 30° N (ekman-lab.test.ts), to the left in the south, straight downhill on the equator.
+    expect(note({ tilt: 3 })).toContain("76° to the right of downhill");
+    expect(note({ tilt: 3, lat: -30 })).toContain("76° to the left of downhill");
+    expect(note({ tilt: 3, lat: 0 })).toContain("straight downhill");
   });
 });
 
@@ -137,7 +173,7 @@ describe("the wind-stop words", () => {
   it("the slowest mode is the simulator's model; f keeps its sign", () => {
     // k = 0.0888 per hour, f = Ω = 0.2625 per hour, one turn 2π/f = 23.93 h.
     expect(oneLayerText(en, stopsModel(EKMAN_DEFAULTS))).toBe(
-      "The slowest mode, n = 0, has the form of the one-layer model: w′ = (−k − i f) w (w = u + iv: the simulator's velocity, w′ = dw/dt) " +
+      "The slowest mode, n = 0, is the simulator's one-layer model: w′ = (−k − i f) w for its velocity w = u + iv, " +
         "with k = 0.089 and f = 0.263 per hour, one turn every 23.93 h.",
     );
     expect(oneLayerText(en, stopsModel({ ...EKMAN_DEFAULTS, lat: -30 }))).toContain("f = −0.263 per hour");

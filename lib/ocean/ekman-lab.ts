@@ -9,10 +9,14 @@
  *   stops       the wind stops (slide 11): a layer of depth H, the modes cos(μ_n z) e^{λ_n t}
  *   drag … explore   the one-layer simulator (slide 14: Space, 7, 6)
  *
+ * Round 18 (AG): both views can stand on another world (its spin changes f), and the wind-stop layer
+ * gets a wind that blew for a chosen time and a tilted sea, where gravity acts.
+ *
  * Pure: the views and the link, the controls and their snapping, the numbers the pages print
- * (lib/ocean/ekman's closed forms and the profile solver), the scales of the 3D picture, its camera
- * and the keyboard. components/ocean only draws.
+ * (lib/ocean/ekman's closed forms and the profile solver), the clock and the keyboard. The 3D column's
+ * scale and camera are lib/ocean/column. components/ocean only draws.
  */
+import { CAMERA_3D, orbitBy, zoomBy, type Camera } from "./column";
 import {
   angleRightOfWind,
   bearingRightOfNorth,
@@ -20,6 +24,7 @@ import {
   ekmanDepth,
   layerSeries,
   layerSteadyAt,
+  MODE_TERMS,
   modeAmplitude,
   modeEigen,
   modeK,
@@ -29,7 +34,9 @@ import {
   solveProfile,
   spiralAt,
   seriesAt,
+  slopeCurrentAt,
   transport,
+  windShare,
   type LayerParams,
   type ProfileId,
 } from "./ekman";
@@ -48,7 +55,8 @@ import {
   type KeyInput,
   type OceanAction,
 } from "./experiments";
-import { cAbs, type C } from "./physics";
+import { cAbs, cAdd, ZERO, type C } from "./physics";
+import { AIR_DENSITY, WORLD_ORDER, WORLDS, type WorldId } from "./worlds";
 
 // ---------------------------------------------------------------------------------------------
 // The views and the link: /hurricane?loc=en&view=spiral
@@ -96,19 +104,39 @@ export type EkmanControls = {
   probe: number;
   /** The layer's depth when the wind stops, m. */
   H: number;
+  /** Whose spin (and, on a tilted sea, whose gravity). */
+  world: WorldId;
+  /** How long the wind blew before it stopped, hours; Infinity: until the current was steady. */
+  blow: number;
+  /** How far the sea surface falls toward the north, cm per 100 km; 0 is the slides' flat sea. */
+  tilt: number;
 };
 
-/** The slides' case: 30° N, A = 0.1 m²/s, a wind of about 8 m/s; H is the page's choice. */
-export const EKMAN_DEFAULTS: EkmanControls = { lat: 30, A: 0.1, wind: 8, profile: "constant", probe: 0, H: 100 };
+/**
+ * The slides' case: 30° N, A = 0.1 m²/s, a wind of about 8 m/s, a flat sea on the Earth; H and the
+ * endless wind before the stop are the page's choice.
+ */
+export const EKMAN_DEFAULTS: EkmanControls = { lat: 30, A: 0.1, wind: 8, profile: "constant", probe: 0, H: 100, world: "earth", blow: Infinity, tilt: 0 };
 
 export type Range = { min: number; max: number; step: number };
-export const RANGES: Readonly<Record<"lat" | "A" | "wind" | "probe" | "H", Range>> = {
+export const RANGES: Readonly<Record<"lat" | "A" | "wind" | "probe" | "H" | "blow" | "tilt", Range>> = {
   lat: { min: -90, max: 90, step: 1 },
   A: { min: 0.01, max: 0.3, step: 0.01 },
   wind: { min: 1, max: 25, step: 1 },
   probe: { min: 0, max: 5000, step: 1 },
   H: { min: 20, max: 200, step: 5 },
+  blow: { min: 1, max: 72, step: 1 },
+  tilt: { min: 0, max: 5, step: 0.5 },
 };
+
+/** The duration slider has one step more than its hours: the endless wind, at its right end. */
+export const BLOW_SLIDER: Range = { ...RANGES.blow, max: RANGES.blow.max + RANGES.blow.step };
+export function blowToSlider(blow: number): number {
+  return Number.isFinite(blow) ? blow : BLOW_SLIDER.max;
+}
+export function blowFromSlider(v: number): number {
+  return v > RANGES.blow.max ? Infinity : v;
+}
 
 /** A value on a range's grid, inside the range, without binary noise (0.07, never 0.07000000000000001). */
 export function snapTo(v: number, r: Range, fallback: number): number {
@@ -127,39 +155,31 @@ export function snapControls(c: EkmanControls, patch: Partial<EkmanControls>): E
   if (patch.wind !== undefined) next.wind = snapTo(patch.wind, RANGES.wind, c.wind);
   if (patch.probe !== undefined) next.probe = snapTo(patch.probe, RANGES.probe, c.probe);
   if (patch.H !== undefined) next.H = snapTo(patch.H, RANGES.H, c.H);
+  if (patch.blow !== undefined) next.blow = patch.blow === Infinity ? Infinity : snapTo(patch.blow, RANGES.blow, c.blow);
+  if (patch.tilt !== undefined) next.tilt = snapTo(patch.tilt, RANGES.tilt, c.tilt);
   // Own names only: "constructor" or "toString" is found on Object.prototype by `in`.
   if (patch.profile !== undefined && PROFILE_ORDER.includes(patch.profile)) next.profile = patch.profile;
+  if (patch.world !== undefined && WORLD_ORDER.includes(patch.world)) next.world = patch.world;
   return next;
+}
+
+/** f of the latitude on the chosen world, 1/s. */
+export function coriolisOf(c: Pick<EkmanControls, "lat" | "world">): number {
+  return coriolisSI(c.lat, WORLDS[c.world].omega);
 }
 
 // ---------------------------------------------------------------------------------------------
 // The wind stress.
 
-/** Air density, kg/m³, and the drag coefficient of the sea surface (dimensionless). */
-export const AIR_DENSITY = 1.2;
+/** The drag coefficient of the sea surface (dimensionless). */
 export const DRAG_COEFFICIENT = 1.3e-3;
 
-/** τ = ρ_air C_D U², N/m² (8 m/s gives 0.0998, the slides' surface current 3.6 cm/s at 30° N). */
+/**
+ * τ = ρ_air C_D U² in the Earth's air, N/m² (8 m/s gives 0.0998, the slides' surface current 3.6 cm/s at
+ * 30° N). Every world gets this same pull (lib/ocean/worlds `windForSamePull` is the wind it takes there).
+ */
 export function windStressFromSpeed(U: number): number {
   return AIR_DENSITY * DRAG_COEFFICIENT * U * U;
-}
-
-// ---------------------------------------------------------------------------------------------
-// The scales of the pictures.
-
-/**
- * Both 3D columns show the top 200 m of the ocean, whatever the sliders say (slide 8's deepest row,
- * πd = 165 m, fits). A column fitted to the current would hide what the sliders do: the spiral's
- * shape depends on z/d only, so a column of a few d looks the same for every A and latitude.
- */
-export const COLUMN_DEPTH = 200;
-
-/** The ring of the sea surface, m/s: 1, 2 or 5 times a power of ten, at least the largest speed. */
-export function ringFor(speed: number): number {
-  if (!(speed > 0) || !Number.isFinite(speed)) return 1;
-  const p = Math.pow(10, Math.floor(Math.log10(speed)));
-  for (const m of [1, 2, 5, 10]) if (m * p >= speed * (1 - 1e-12)) return m * p;
-  return 10 * p;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -185,11 +205,11 @@ export type SpiralModel = {
   /** M, m²/s: Theorem 2 for constant A, the numerical integral for a profile. */
   M: C;
   transportAngle: number;
-  /** The 3D column's depth, m, and the surface ring, m/s. */
-  axisDepth: number;
-  ring: number;
   rows: DepthRow[];
 };
+
+/** The controls the steady wind knows. */
+export type SpiralControls = Pick<EkmanControls, "lat" | "A" | "wind" | "profile" | "world">;
 
 /** Depths of the table when A changes with depth (the profiles change over 40 m). */
 export const PROFILE_ROWS: readonly number[] = [0, 40, 80, 160];
@@ -197,27 +217,16 @@ export const PROFILE_ROWS: readonly number[] = [0, 40, 80, 160];
 /** The slides' case (slide 8): drawn dashed beside any other one, at the same scale. */
 export const REFERENCE: EkmanControls = EKMAN_DEFAULTS;
 
-export function isReference(c: EkmanControls): boolean {
-  return c.lat === REFERENCE.lat && c.A === REFERENCE.A && c.wind === REFERENCE.wind && c.profile === REFERENCE.profile;
-}
-
-/** The slides' surface speed, m/s (3.607 cm/s): the surface ring never shrinks below what holds it. */
-const REFERENCE_SPEED = cAbs(spiralAt(0, { A: REFERENCE.A, f: coriolisSI(REFERENCE.lat), tau: windStressFromSpeed(REFERENCE.wind) }));
-
-/**
- * The surface ring for a current whose largest speed is `speed`: the 1-2-5 step that holds both it and
- * the slides' case, so a weaker current is drawn shorter than slide 8's spiral, never blown up to it.
- */
-export function spiralRing(speed: number): number {
-  return ringFor(Math.max(speed, REFERENCE_SPEED));
+export function isReference(c: SpiralControls): boolean {
+  return c.lat === REFERENCE.lat && c.A === REFERENCE.A && c.wind === REFERENCE.wind && c.profile === REFERENCE.profile && c.world === REFERENCE.world;
 }
 
 /**
  * The steady current for the controls, or null on the equator, where problem (1)-(3) has no
  * solution (A W″ = 0 makes W a straight line, which cannot vanish deep down and feel the wind).
  */
-export function spiralModel(c: EkmanControls): SpiralModel | null {
-  const f = coriolisSI(c.lat);
+export function spiralModel(c: SpiralControls): SpiralModel | null {
+  const f = coriolisOf(c);
   if (f === 0) return null;
   const tau = windStressFromSpeed(c.wind);
   if (c.profile === "constant") {
@@ -239,8 +248,6 @@ export function spiralModel(c: EkmanControls): SpiralModel | null {
       surfaceAngle: angleAt(0),
       M,
       transportAngle: bearingRightOfNorth(M),
-      axisDepth: COLUMN_DEPTH,
-      ring: spiralRing(surfaceSpeed),
       rows: rowDepths.map(([depth, tag]) => ({ depth, tag, speed: cAbs(at(depth)), angle: angleAt(depth) })),
     };
   }
@@ -249,12 +256,10 @@ export function spiralModel(c: EkmanControls): SpiralModel | null {
   const n = sol.z.length;
   const angles = new Array<number>(n);
   angles[n - 1] = bearingRightOfNorth(sol.W[n - 1]);
-  let maxSpeed = cAbs(sol.W[n - 1]);
   for (let j = n - 2; j >= 0; j--) {
     // The turn from the sample above, wrapped to [−180°, 180°): the samples are 0.25 m apart.
     const step = ((((bearingRightOfNorth(sol.W[j]) - angles[j + 1] + 180) % 360) + 360) % 360) - 180;
     angles[j] = angles[j + 1] + step;
-    maxSpeed = Math.max(maxSpeed, cAbs(sol.W[j]));
   }
   const h = sol.z[1] - sol.z[0];
   const deepD = 1 / sol.deepRoot.re;
@@ -278,8 +283,6 @@ export function spiralModel(c: EkmanControls): SpiralModel | null {
     surfaceAngle: angles[n - 1],
     M: sol.M,
     transportAngle: bearingRightOfNorth(sol.M),
-    axisDepth: COLUMN_DEPTH,
-    ring: spiralRing(maxSpeed),
     rows: PROFILE_ROWS.map((depth, i) => ({ depth, tag: i === 0 ? "surface" : null, speed: cAbs(at(depth)), angle: angleAt(depth) })),
   };
 }
@@ -300,6 +303,12 @@ export type ModeRow = {
   efold: number;
 };
 
+/** A tilt of 1 cm per 100 km, as a slope. */
+export const TILT_UNIT = 1e-7;
+
+/** The controls the wind-stop layer knows. */
+export type StopsControls = Pick<EkmanControls, "lat" | "A" | "wind" | "H" | "world" | "blow" | "tilt">;
+
 export type StopsModel = {
   params: LayerParams;
   /** f per hour and k per hour. */
@@ -307,37 +316,77 @@ export type StopsModel = {
   kh: number;
   /** One turn 2π/|f| in hours; null on the equator. */
   period: number | null;
+  /** The clock's first time, hours: when the wind began (−T), or 0 after an endless wind. */
+  start: number;
+  /** The current at a depth (m) and a time (hours after the stop, negative while the wind blows), m/s. */
   at: (depth: number, hours: number) => C;
   /** Mode n's size at a time, m/s. */
   amplitude: (n: number, hours: number) => number;
+  /** |1 − e^{λ_0 T}|: how much of its steady size the slowest mode has when the wind stops; null after an endless wind. */
+  share: number | null;
   modes: ModeRow[];
-  ring: number;
+  /** The tilted sea: gravity's push g s (m/s²) and the current it keeps going; null on a flat sea. */
+  slope: SlopeModel | null;
 };
 
-export function stopsModel(c: EkmanControls): StopsModel {
-  const f = coriolisSI(c.lat);
+export type SlopeModel = {
+  push: number;
+  at: (depth: number) => C;
+  surfaceSpeed: number;
+  /** Degrees to the right of downhill (north) at the surface; negative: to the left. */
+  surfaceAngle: number;
+};
+
+export function stopsModel(c: StopsControls): StopsModel {
+  const f = coriolisOf(c);
   const params: LayerParams = { A: c.A, H: c.H, f, tau: windStressFromSpeed(c.wind) };
   const k = modeK(c.A, c.H);
-  const series = layerSeries(params);
-  let maxSpeed = 0;
-  for (let i = 0; i <= 50; i++) maxSpeed = Math.max(maxSpeed, cAbs(layerSteadyAt((-i / 50) * c.H, params)));
+  const blow = c.blow * 3600;
+  const series = layerSeries(params, MODE_TERMS, blow);
   const modes: ModeRow[] = [];
   for (let n = 0; n < SHOWN_MODES; n++) {
     const l = modeEigen(n, params);
     modes.push({ n, lambda: { re: l.re * 3600, im: l.im * 3600 }, efold: 1 / ((2 * n + 1) * (2 * n + 1) * k * 3600) });
   }
+  const push = WORLDS[c.world].g * c.tilt * TILT_UNIT;
+  const slopeAt = (depth: number) => slopeCurrentAt(-depth, params, push);
+  const slope: SlopeModel | null =
+    push > 0 ? { push, at: slopeAt, surfaceSpeed: cAbs(slopeAt(0)), surfaceAngle: bearingRightOfNorth(slopeAt(0)) } : null;
+  // After an endless wind the stop is the steady current exactly (the series' remainder is W_s minus the
+  // partial sum), so it is read from the closed form. The current at the stop is the dashed curve of every
+  // frame, at the same depths each time: computed once per depth.
+  const atStop = new Map<number, C>();
+  const windAt = (depth: number, hours: number): C => {
+    if (hours !== 0) return seriesAt(series, -depth, hours * 3600);
+    let W = atStop.get(depth);
+    if (W === undefined) {
+      W = blow === Infinity ? layerSteadyAt(-depth, params) : seriesAt(series, -depth, 0);
+      atStop.set(depth, W);
+    }
+    return W;
+  };
   return {
     params,
     fh: f * 3600,
     kh: k * 3600,
     period: f === 0 ? null : (2 * Math.PI) / Math.abs(f * 3600),
-    // At the stop the series is the steady current exactly (its remainder is W_s minus the partial
-    // sum), so the layer's start is read from the closed form: the dashed start curve of every frame.
-    at: (depth, hours) => (hours === 0 && depth >= 0 && depth <= c.H ? layerSteadyAt(-depth, params) : seriesAt(series, -depth, hours * 3600)),
-    amplitude: (n, hours) => modeAmplitude(n, hours * 3600, params),
+    start: clockStart(c),
+    at: (depth, hours) => {
+      // Below the layer the water is still.
+      if (depth > c.H) return ZERO;
+      const W = windAt(depth, hours);
+      return slope ? cAdd(W, slope.at(depth)) : W;
+    },
+    amplitude: (n, hours) => modeAmplitude(n, hours * 3600, params, blow),
+    share: blow === Infinity ? null : cAbs(windShare(0, blow, params)),
     modes,
-    ring: spiralRing(maxSpeed),
+    slope,
   };
+}
+
+/** The wind-stop clock's first time, hours: −T while there is a wind to watch, 0 after an endless one. */
+export function clockStart(c: Pick<EkmanControls, "blow">): number {
+  return Number.isFinite(c.blow) ? -c.blow : 0;
 }
 
 /**
@@ -367,37 +416,12 @@ export function modesFrame(modes: readonly ModeRow[]): { xMin: number; xMax: num
 
 /**
  * The slowest mode is the simulator's one-layer model w′ = (−k − if) w: its k and latitude for the
- * explore experiment, or null when that k is beyond the explore slider.
+ * explore experiment, or null when that k is beyond the explore slider or the world is not the Earth
+ * (the simulator's f is the Earth's).
  */
-export function exploreFromStops(c: EkmanControls): Controls | null {
+export function exploreFromStops(c: Pick<EkmanControls, "lat" | "A" | "H" | "world">): Controls | null {
   const kh = modeK(c.A, c.H) * 3600;
-  return kh <= K_MAX ? { k: snapK(kh), lat: c.lat } : null;
-}
-
-// ---------------------------------------------------------------------------------------------
-// The 3D camera: degrees; yaw turns the column about the vertical, pitch is the height of the eye.
-
-export type Camera = { yaw: number; pitch: number };
-export const CAMERA_3D: Camera = { yaw: -32, pitch: 22 };
-export const CAMERA_ABOVE: Camera = { yaw: 0, pitch: 90 };
-
-export function orbit(cam: Camera, dYaw: number, dPitch: number): Camera {
-  const yaw = ((((cam.yaw + dYaw + 180) % 360) + 360) % 360) - 180;
-  const pitch = Math.min(90, Math.max(0, cam.pitch + dPitch));
-  return { yaw, pitch };
-}
-
-/**
- * A point (east, north, up) seen by the camera: x to the right, y up on the screen, `depth` away from
- * the eye (for drawing far things first). From above (pitch 90°, yaw 0°) north is up and east right;
- * from the side (pitch 0°) up is up. Orthographic, and never a mirror image.
- */
-export function project(cam: Camera, east: number, north: number, up: number): { x: number; y: number; depth: number } {
-  const psi = (cam.yaw * Math.PI) / 180;
-  const theta = (cam.pitch * Math.PI) / 180;
-  const u = east * Math.cos(psi) - north * Math.sin(psi);
-  const w = east * Math.sin(psi) + north * Math.cos(psi);
-  return { x: u, y: up * Math.cos(theta) + w * Math.sin(theta), depth: w * Math.cos(theta) - up * Math.sin(theta) };
+  return c.world === "earth" && kh <= K_MAX ? { k: snapK(kh), lat: c.lat } : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -408,7 +432,7 @@ export type EkmanState = {
   camera: Camera;
   /** The spiral view's two answers (Q). */
   answer: boolean;
-  /** The wind-stop clock, hours. */
+  /** The wind-stop clock, hours after the stop (negative while the wind still blows). */
   t: number;
   playing: boolean;
   rate: number;
@@ -422,7 +446,9 @@ export type EkmanAction =
   /** Entering a view: the answer hidden, the clock at 0 and paused; controls and camera stay. */
   | { type: "enter" }
   | { type: "controls"; patch: Partial<EkmanControls> }
-  | { type: "orbit"; dYaw: number; dPitch: number }
+  /** The picture dragged by (dx, dy) pixels. */
+  | { type: "orbit"; dx: number; dy: number }
+  | { type: "zoom"; factor: number }
   | { type: "camera"; camera: Camera }
   | { type: "toggleAnswer" }
   | { type: "closeAnswer" }
@@ -439,21 +465,28 @@ export function ekmanReducer(s: EkmanState, a: EkmanAction): EkmanState {
     case "controls": {
       const controls = snapControls(s.controls, a.patch);
       const same = (Object.keys(controls) as (keyof EkmanControls)[]).every((key) => controls[key] === s.controls[key]);
-      return same ? s : { ...s, controls };
+      if (same) return s;
+      // Another duration is another current at the stop: the clock goes there, so the slider shows it.
+      return controls.blow === s.controls.blow ? { ...s, controls } : { ...s, controls, t: 0, playing: false };
     }
     case "orbit":
-      return { ...s, camera: orbit(s.camera, a.dYaw, a.dPitch) };
+      return { ...s, camera: orbitBy(s.camera, a.dx, a.dy) };
+    case "zoom": {
+      const camera = zoomBy(s.camera, a.factor);
+      return camera === s.camera ? s : { ...s, camera };
+    }
     case "camera":
       return { ...s, camera: a.camera };
     case "toggleAnswer":
       // On the equator there is no steady current and nothing to answer (the button is disabled too).
-      if (coriolisSI(s.controls.lat) === 0) return s;
+      if (coriolisOf(s.controls) === 0) return s;
       return { ...s, answer: !s.answer };
     case "closeAnswer":
       return s.answer ? { ...s, answer: false } : s;
     case "togglePlay":
       if (s.playing) return { ...s, playing: false };
-      return s.t >= STOPS_END ? { ...s, t: 0, playing: true } : { ...s, playing: true };
+      // At the end Play starts again from the beginning: when the wind began, or at the stop.
+      return s.t >= STOPS_END ? { ...s, t: clockStart(s.controls), playing: true } : { ...s, playing: true };
     case "tick": {
       if (!s.playing || !(a.dt > 0)) return s;
       const r = advanceClock(s.t, s.rate * a.dt, null, STOPS_END);
@@ -461,7 +494,7 @@ export function ekmanReducer(s: EkmanState, a: EkmanAction): EkmanState {
     }
     case "seek": {
       if (!Number.isFinite(a.t)) return s;
-      const t = Math.min(STOPS_END, Math.max(0, a.t));
+      const t = Math.min(STOPS_END, Math.max(clockStart(s.controls), a.t));
       return t === s.t ? s : { ...s, t };
     }
     case "rate": {
@@ -469,7 +502,7 @@ export function ekmanReducer(s: EkmanState, a: EkmanAction): EkmanState {
       return { ...s, rate: Math.min(RATE_MAX, Math.max(RATE_MIN, Math.round(r * 100) / 100)) };
     }
     case "restart":
-      return { ...s, t: 0, playing: false };
+      return { ...s, t: clockStart(s.controls), playing: false };
   }
 }
 

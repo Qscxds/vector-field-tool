@@ -1,86 +1,83 @@
 "use client";
 /**
- * Round 17 (AF): the steady wind of the final slides (2-10). The title is slide 2's question; the
- * water column in 3D (slide 7, turned by dragging, or seen from above as slide 8's hodograph); the
- * surface current and the total flow as slide 10's two numbers; slide 8's table; Q shows the two
- * answers (slides 6 and 9) under the picture, whose canvas gives them the room. Latitude, friction A or a friction profile A(z), the wind and a depth to
- * look at are the variables. The column always shows the top 200 m and the slides' case stays dashed
- * at the same scale, so every slider visibly stretches, turns or scales the spiral.
+ * Round 17 (AF), round 18 (AG): the steady wind of the final slides (2-10), in three columns: the
+ * variables, the water column in 3D (slide 7, turned by dragging, or seen from above as slide 8's
+ * hodograph), the numbers. The title is slide 2's question; the surface current and the total flow are
+ * slide 10's two numbers; under them slide 8's table; Q shows the two answers (slides 6 and 9). The
+ * world, the latitude, the wind, the friction A or a friction profile A(z) and a depth to look at are the
+ * variables. The column keeps one scale (lib/ocean/column) and the slides' case stays dashed, so every
+ * slider visibly stretches, turns or lengthens the spiral.
  */
 import { useCallback, useMemo, type Dispatch } from "react";
 import { fill, type LabelTable } from "@/lib/labels";
-import { cmText, metresText, probeText, rowAngleText, rowDepthText, spiralAnswers, surfaceCardText, totalCardText, windText } from "@/lib/labels-ekman";
+import { cmText, metresText, probeText, rowAngleText, rowDepthText, sigText, spiralAnswers, stressText, surfaceCardText, totalCardText } from "@/lib/labels-ekman";
 import { latitudeText } from "@/lib/labels-ocean";
+import { COLUMN_DEPTH, DISC_SPEED } from "@/lib/ocean/column";
 import { PROFILE_ORDER, type ProfileId } from "@/lib/ocean/ekman";
-import { CAMERA_3D, CAMERA_ABOVE, COLUMN_DEPTH, isReference, RANGES, REFERENCE, spiralModel, type EkmanAction, type EkmanState } from "@/lib/ocean/ekman-lab";
+import { isReference, RANGES, REFERENCE, spiralModel, windStressFromSpeed, type EkmanAction, type EkmanState } from "@/lib/ocean/ekman-lab";
 import { fixed } from "@/lib/ocean/format";
+import { cAbs } from "@/lib/ocean/physics";
 import { drawColumn } from "./draw3d";
+import { Choice, ColumnBar, WorldControl } from "./EkmanParts";
 import { noFocus, PlotCanvas, Slider, type Draw } from "./ui";
 
 const PROFILE_KEY: Record<ProfileId, keyof LabelTable["ekman"]> = { constant: "profileConstant", weaker: "profileWeaker", stronger: "profileStronger" };
 /** Slide 8's spiral, drawn dashed beside any other case. */
 const REFERENCE_MODEL = spiralModel(REFERENCE);
-/** Degrees the column turns per pixel dragged. */
-const DEG_PER_PX = 0.4;
 
 export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanState; dispatch: Dispatch<EkmanAction>; fs: number }) {
   const e = L.ekman;
   const o = L.ocean;
-  const c = s.controls;
-  const { lat, A, wind, profile } = c;
-  const model = useMemo(() => spiralModel({ lat, A, wind, profile, probe: 0, H: 100 }), [lat, A, wind, profile]);
-  const axisDepth = COLUMN_DEPTH;
-  const probe = Math.min(c.probe, axisDepth);
-  const ghost = model && REFERENCE_MODEL && !isReference({ lat, A, wind, profile, probe: 0, H: 100 }) ? REFERENCE_MODEL.at : null;
-  const above = s.camera.pitch === CAMERA_ABOVE.pitch && s.camera.yaw === CAMERA_ABOVE.yaw;
+  const { lat, A, wind, profile, world } = s.controls;
+  const model = useMemo(() => spiralModel({ lat, A, wind, profile, world }), [lat, A, wind, profile, world]);
+  const probe = Math.min(s.controls.probe, COLUMN_DEPTH);
+  const dashed = model && REFERENCE_MODEL && !isReference({ lat, A, wind, profile, world }) ? REFERENCE_MODEL.at : null;
 
   const draw = useCallback<Draw>(
     (ctx, w, h) =>
       drawColumn(ctx, w, h, fs, {
         camera: s.camera,
-        axisDepth,
-        ring: model?.ring ?? 0.05,
         at: model ? model.at : null,
-        bottom: axisDepth,
-        ghost,
+        bottom: COLUMN_DEPTH,
+        dashed,
         probe,
         d: model?.d ?? null,
-        wind: "steady",
+        wind: { speed: wind, blows: true },
         total: model?.M ?? null,
+        turn: lat < 0 ? -1 : 1,
         labels: {
-          wind: e.canvasWind,
-          surface: e.canvasSurface,
-          total: e.canvasTotal,
+          wind: fill(e.canvasWind, { v: String(wind) }),
+          surface: fill(e.canvasSurface, { v: model ? cmText(model.surfaceSpeed) : "" }),
+          total: fill(e.canvasTotal, { v: model ? sigText(cAbs(model.M)) : "" }),
           north: e.canvasNorth,
           east: e.canvasEast,
-          ring: fill(e.canvasRing, { v: cmText(model?.ring ?? 0.05) }),
+          scale: fill(e.canvasScale, { v: String(DISC_SPEED * 100) }),
           still: null,
           depthTick: (m) => fill(e.canvasDepthTick, { v: fixed(m, 0) }),
           d: model?.d != null ? fill(e.canvasD, { v: metresText(model.d) }) : null,
           empty: model ? null : e.canvasNoSolution,
         },
       }),
-    [fs, s.camera, axisDepth, model, ghost, probe, e],
+    [fs, s.camera, model, dashed, probe, wind, lat, e],
   );
-  const onDrag = useCallback((dx: number, dy: number) => dispatch({ type: "orbit", dYaw: -dx * DEG_PER_PX, dPitch: dy * DEG_PER_PX }), [dispatch]);
+  const onDrag = useCallback((dx: number, dy: number) => dispatch({ type: "orbit", dx, dy }), [dispatch]);
+  const onZoom = useCallback((factor: number) => dispatch({ type: "zoom", factor }), [dispatch]);
   const answers = model && s.answer ? spiralAnswers(L, model) : null;
   const left = model !== null && model.surfaceAngle < 0;
 
   return (
     <>
-      <section className="oc-head oc-head-top">
-        <div className="oc-headmain">
-          <h1>{e.titleSpiral}</h1>
-          <ol className="oc-questions">
-            <li>
-              <b>{fill(e.questionNumber, { n: "1" })}</b> {e.question1}
-            </li>
-            <li>
-              <b>{fill(e.questionNumber, { n: "2" })}</b> {e.question2}
-            </li>
-          </ol>
-        </div>
-        <div className="oc-model oc-wide">
+      <section className="oc-headstack">
+        <h1>{e.titleSpiral}</h1>
+        <ol className="oc-questions">
+          <li>
+            <b>{fill(e.questionNumber, { n: "1" })}</b> {e.question1}
+          </li>
+          <li>
+            <b>{fill(e.questionNumber, { n: "2" })}</b> {e.question2}
+          </li>
+        </ol>
+        <div className="oc-model oc-row">
           <small>{e.steadyLead}</small>
           <span className="oc-math">{profile === "constant" ? e.steadyEquation : e.steadyEquationProfile}</span>
           <span className="oc-math">{e.steadyConditions}</span>
@@ -91,59 +88,43 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
 
       <main className="oc-main oc-main-3d">
         <div className="oc-controls oc-area-ctl">
+          <WorldControl L={L} c={s.controls} dispatch={dispatch} />
           <Slider label={o.sliderLat} value={lat} {...RANGES.lat} output={latitudeText(L, lat)} onChange={(v) => dispatch({ type: "controls", patch: { lat: v } })} />
           <Slider
             label={e.sliderWind}
             value={wind}
             {...RANGES.wind}
-            output={windText(L, wind)}
+            output={fill(e.valueWind, { v: String(wind) })}
+            note={stressText(L, wind)}
             onChange={(v) => dispatch({ type: "controls", patch: { wind: v } })}
           />
-          <div className="oc-switch oc-inline" role="group" aria-label={e.profileAria}>
+          <Choice label={e.profileAria} note={profile === "constant" ? null : profile === "weaker" ? e.profileFormulaWeaker : e.profileFormulaStronger}>
             {PROFILE_ORDER.map((p) => (
               <button onMouseDown={noFocus} key={p} type="button" aria-pressed={p === profile} onClick={() => dispatch({ type: "controls", patch: { profile: p } })}>
                 {e[PROFILE_KEY[p]]}
               </button>
             ))}
-          </div>
+          </Choice>
           {profile === "constant" ? (
             <Slider label={e.sliderA} value={A} {...RANGES.A} output={fill(e.valueA, { v: fixed(A, 2) })} onChange={(v) => dispatch({ type: "controls", patch: { A: v } })} />
-          ) : (
-            <span className="oc-formula">{profile === "weaker" ? e.profileFormulaWeaker : e.profileFormulaStronger}</span>
-          )}
+          ) : null}
+          <Slider
+            label={e.sliderDepth}
+            value={probe}
+            min={0}
+            max={COLUMN_DEPTH}
+            step={1}
+            output={fill(e.valueDepth, { v: String(probe) })}
+            onChange={(v) => dispatch({ type: "controls", patch: { probe: v } })}
+          />
         </div>
 
         <figure className="oc-fig oc-area-fig">
-          <div className="oc-figbar">
-            <div className="oc-switch" role="group" aria-label={e.cameraAria}>
-              <button onMouseDown={noFocus} type="button" aria-pressed={!above} onClick={() => dispatch({ type: "camera", camera: CAMERA_3D })}>
-                {e.view3d}
-              </button>
-              <button onMouseDown={noFocus} type="button" aria-pressed={above} onClick={() => dispatch({ type: "camera", camera: CAMERA_ABOVE })}>
-                {e.viewAbove}
-              </button>
-            </div>
-            <Slider
-              label={e.sliderDepth}
-              value={probe}
-              min={0}
-              max={axisDepth}
-              step={1}
-              output={fill(e.valueDepth, { v: String(probe) })}
-              onChange={(v) => dispatch({ type: "controls", patch: { probe: v } })}
-            />
-          </div>
-          <PlotCanvas draw={draw} label={e.viewSpiral} onDrag={onDrag} />
-          <p className="oc-note">{fill(o.twoSentences, { a: e.note3d, b: e.dragHint })}</p>
-          {ghost ? <p className="oc-note">{e.ghostNote}</p> : null}
-          {answers ? (
-            <div className="oc-answer" aria-live="polite">
-              <h2>{e.answerHeading}</h2>
-              {answers.map((p, i) => (
-                <p key={i}>{p}</p>
-              ))}
-            </div>
-          ) : null}
+          <ColumnBar L={L} camera={s.camera} dispatch={dispatch} />
+          <PlotCanvas draw={draw} label={e.viewSpiral} onDrag={onDrag} onZoom={onZoom} />
+          <p className="oc-note">
+            {fill(o.twoSentences, { a: e.note3d, b: dashed ? fill(o.twoSentences, { a: e.ghostNote, b: e.dragHint }) : e.dragHint })}
+          </p>
         </figure>
 
         <div className="oc-right oc-area-read">
@@ -182,7 +163,16 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
                   ))}
                 </tbody>
               </table>
-              {model.d !== null ? <p className="oc-note">{e.tableNoteConstant}</p> : null}
+              {answers ? (
+                <div className="oc-answer" aria-live="polite">
+                  <h2>{e.answerHeading}</h2>
+                  {answers.map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
+                </div>
+              ) : model.d !== null ? (
+                <p className="oc-note">{e.tableNoteConstant}</p>
+              ) : null}
             </>
           ) : (
             <p className="oc-line">{e.equatorNote}</p>
@@ -194,7 +184,7 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
         <button onMouseDown={noFocus} type="button" className="oc-play" aria-pressed={s.answer} disabled={!model} onClick={() => dispatch({ type: "toggleAnswer" })}>
           {s.answer ? e.answerHide : e.answerShow}
         </button>
-        <span className="oc-barnote">{e.tauNote}</span>
+        <span className="oc-barnote">{fill(e.tauNote, { tau: sigText(windStressFromSpeed(wind)) })}</span>
       </footer>
     </>
   );

@@ -1,24 +1,28 @@
 "use client";
 /**
- * Round 17 (AF): slide 11, the wind stops. A layer of depth H with still water below starts from the
- * current the wind left; its modes cos(μ_n z) e^{λ_n t} all turn at the rate f and fade at (2n+1)² k.
- * The column in 3D at the clock's time (dashed: the start) with the modes' sizes under it, the
- * eigenvalues on the line Im λ = −f, and the slowest mode handed to the simulator's explore experiment. The column
- * always shows the top 200 m (still water below H) and the eigenvalues have fixed axes per hour, so
- * H, A, the latitude and the wind visibly move what is drawn.
+ * Round 17 (AF), round 18 (AG): slide 11, the wind stops. A layer of depth H with still water below starts
+ * from the current the wind left; its modes cos(μ_n z) e^{λ_n t} all turn at the rate f and fade at
+ * (2n+1)² k. In three columns: the variables; the water column in 3D at the clock's time (dashed: the
+ * current at the stop); the eigenvalues on the line Im λ = −f, the modes' sizes and the slowest mode
+ * handed to the simulator's explore experiment.
+ *
+ * Round 18's variables: the world (its spin is f), how long the wind blew before it stopped (then the
+ * clock starts with the wind, at −T) and a tilted sea, the one place where gravity acts: it keeps a
+ * current going (dotted) to which the modes fade.
  */
 import { useCallback, useMemo, type Dispatch } from "react";
 import { fill, type LabelTable } from "@/lib/labels";
-import { cmText, hoursText, lambdaHourText, lambdaName, metresText, oneLayerText, windText } from "@/lib/labels-ekman";
+import { blowNoteText, blowText, cmText, hoursText, lambdaHourText, lambdaName, metresText, oneLayerText, stressText, tiltNoteText, tiltText } from "@/lib/labels-ekman";
 import { latitudeText } from "@/lib/labels-ocean";
-import { coriolisSI, ekmanDepth } from "@/lib/ocean/ekman";
-import { CAMERA_3D, CAMERA_ABOVE, COLUMN_DEPTH, exploreFromStops, RANGES, STOPS_END, stopsModel, type EkmanAction, type EkmanState } from "@/lib/ocean/ekman-lab";
+import { DISC_SPEED } from "@/lib/ocean/column";
+import { ekmanDepth } from "@/lib/ocean/ekman";
+import { BLOW_SLIDER, blowFromSlider, blowToSlider, exploreFromStops, RANGES, STOPS_END, stopsModel, type EkmanAction, type EkmanState } from "@/lib/ocean/ekman-lab";
 import type { Controls } from "@/lib/ocean/experiments";
 import { fixed, trimFixed } from "@/lib/ocean/format";
+import { cAbs } from "@/lib/ocean/physics";
 import { drawColumn, drawModes } from "./draw3d";
+import { ColumnBar, WorldControl } from "./EkmanParts";
 import { noFocus, PlotCanvas, releaseFocus, Slider, type Draw } from "./ui";
-
-const DEG_PER_PX = 0.4;
 
 export function WindStops({
   L,
@@ -35,47 +39,47 @@ export function WindStops({
 }) {
   const e = L.ekman;
   const o = L.ocean;
-  const { lat, A, wind, H } = s.controls;
-  const model = useMemo(() => stopsModel({ lat, A, wind, H, profile: "constant", probe: 0 }), [lat, A, wind, H]);
+  const { lat, A, wind, H, world, blow, tilt } = s.controls;
+  const model = useMemo(() => stopsModel({ lat, A, wind, H, world, blow, tilt }), [lat, A, wind, H, world, blow, tilt]);
   const t = s.t;
-  const f = coriolisSI(lat);
+  const { f } = model.params;
   const d = f === 0 ? null : ekmanDepth(A, f);
   const simulator = exploreFromStops(s.controls);
-  const above = s.camera.pitch === CAMERA_ABOVE.pitch && s.camera.yaw === CAMERA_ABOVE.yaw;
+  const blows = t < 0;
 
   const drawCol = useCallback<Draw>(
     (ctx, w, h) =>
       drawColumn(ctx, w, h, fs, {
         camera: s.camera,
-        axisDepth: COLUMN_DEPTH,
-        ring: model.ring,
         at: (depth) => model.at(depth, t),
         bottom: H,
-        ghost: t > 0 ? (depth) => model.at(depth, 0) : null,
+        dashed: t !== 0 ? (depth) => model.at(depth, 0) : null,
+        dotted: model.slope ? model.slope.at : null,
+        tilt,
         d,
-        wind: "stopped",
+        wind: { speed: wind, blows },
         total: null,
+        turn: lat < 0 ? -1 : 1,
         labels: {
-          wind: e.canvasWindStopped,
-          surface: e.canvasSurface,
-          total: e.canvasTotal,
+          wind: blows ? fill(e.canvasWind, { v: String(wind) }) : e.canvasWindStopped,
+          surface: fill(e.canvasSurface, { v: cmText(cAbs(model.at(0, t))) }),
+          total: "",
           north: e.canvasNorth,
           east: e.canvasEast,
-          ring: fill(e.canvasRing, { v: cmText(model.ring) }),
+          scale: fill(e.canvasScale, { v: String(DISC_SPEED * 100) }),
           still: e.canvasStill,
           depthTick: (m) => fill(e.canvasDepthTick, { v: fixed(m, 0) }),
           d: d !== null ? fill(e.canvasD, { v: metresText(d) }) : null,
           empty: null,
         },
       }),
-    [fs, s.camera, H, model, t, d, e],
+    [fs, s.camera, H, model, t, blows, wind, tilt, lat, d, e],
   );
   const drawRight = useCallback<Draw>(
     (ctx, w, h) =>
       drawModes(ctx, w, h, fs, {
         modes: model.modes,
         fh: model.fh,
-        kh: model.kh,
         labels: {
           stable: e.canvasStable,
           grows: e.canvasGrows,
@@ -88,27 +92,28 @@ export function WindStops({
       }),
     [fs, model, e, L],
   );
-  const onDrag = useCallback((dx: number, dy: number) => dispatch({ type: "orbit", dYaw: -dx * DEG_PER_PX, dPitch: dy * DEG_PER_PX }), [dispatch]);
+  const onDrag = useCallback((dx: number, dy: number) => dispatch({ type: "orbit", dx, dy }), [dispatch]);
+  const onZoom = useCallback((factor: number) => dispatch({ type: "zoom", factor }), [dispatch]);
   const atEnd = t >= STOPS_END;
+  const finite = Number.isFinite(blow);
 
   return (
     <>
-      <section className="oc-head oc-head-top">
-        <div className="oc-headmain">
-          <h1>{e.titleStops}</h1>
-          <p className="oc-sub">{e.subStops}</p>
-        </div>
-        <div className="oc-model oc-wide">
-          <small>{e.stopsLead}</small>
-          <span className="oc-math">{e.stopsEquation}</span>
-          <span className="oc-math">{e.stopsConditions}</span>
+      <section className="oc-headstack">
+        <h1>{e.titleStops}</h1>
+        <p className="oc-sub">{e.subStops}</p>
+        <div className="oc-model oc-row">
+          <small>{finite ? e.stopsLeadWind : e.stopsLead}</small>
+          <span className="oc-math">{tilt > 0 ? e.stopsEquationTilt : e.stopsEquation}</span>
+          <span className="oc-math">{finite ? e.stopsConditionsWind : e.stopsConditions}</span>
           <span className="oc-math">{e.stopsEigen}</span>
-          <span className="oc-symbols">{e.stopsSymbols}</span>
+          <span className="oc-symbols">{tilt > 0 ? fill(e.stopsSymbolsTilt, { base: e.stopsSymbols }) : e.stopsSymbols}</span>
         </div>
       </section>
 
       <main className="oc-main oc-main-3d">
         <div className="oc-controls oc-area-ctl">
+          <WorldControl L={L} c={s.controls} dispatch={dispatch} />
           <Slider label={e.sliderLatitude} value={lat} {...RANGES.lat} output={latitudeText(L, lat)} onChange={(v) => dispatch({ type: "controls", patch: { lat: v } })} />
           <Slider label={e.sliderA} value={A} {...RANGES.A} output={fill(e.valueA, { v: fixed(A, 2) })} onChange={(v) => dispatch({ type: "controls", patch: { A: v } })} />
           <Slider label={e.sliderH} value={H} {...RANGES.H} output={fill(e.valueDepth, { v: String(H) })} onChange={(v) => dispatch({ type: "controls", patch: { H: v } })} />
@@ -116,26 +121,40 @@ export function WindStops({
             label={e.sliderWind}
             value={wind}
             {...RANGES.wind}
-            output={windText(L, wind)}
+            output={fill(e.valueWind, { v: String(wind) })}
+            note={stressText(L, wind)}
             onChange={(v) => dispatch({ type: "controls", patch: { wind: v } })}
+          />
+          <Slider
+            label={e.sliderBlow}
+            value={blowToSlider(blow)}
+            {...BLOW_SLIDER}
+            output={blowText(L, blow)}
+            note={blowNoteText(L, model)}
+            onChange={(v) => dispatch({ type: "controls", patch: { blow: blowFromSlider(v) } })}
+          />
+          <Slider
+            label={e.sliderTilt}
+            value={tilt}
+            {...RANGES.tilt}
+            output={tiltText(L, tilt)}
+            note={tiltNoteText(L, model)}
+            onChange={(v) => dispatch({ type: "controls", patch: { tilt: v } })}
           />
         </div>
 
         <figure className="oc-fig oc-area-fig">
-          <div className="oc-figbar">
-            <div className="oc-cap">{e.viewStops}</div>
-            {/* The camera is shared with the spiral view: "from above" there must be undoable here. */}
-            <div className="oc-switch" role="group" aria-label={e.cameraAria}>
-              <button onMouseDown={noFocus} type="button" aria-pressed={!above} onClick={() => dispatch({ type: "camera", camera: CAMERA_3D })}>
-                {e.view3d}
-              </button>
-              <button onMouseDown={noFocus} type="button" aria-pressed={above} onClick={() => dispatch({ type: "camera", camera: CAMERA_ABOVE })}>
-                {e.viewAbove}
-              </button>
-            </div>
-          </div>
-          <PlotCanvas draw={drawCol} label={e.viewStops} onDrag={onDrag} />
+          <ColumnBar L={L} camera={s.camera} dispatch={dispatch} />
+          <PlotCanvas draw={drawCol} label={e.viewStops} onDrag={onDrag} onZoom={onZoom} />
           <p className="oc-note">{fill(o.twoSentences, { a: e.noteStops3d, b: e.dragHint })}</p>
+        </figure>
+
+        <div className="oc-right oc-area-read">
+          <figure className="oc-fig">
+            <div className="oc-cap oc-plain">{e.chartModes}</div>
+            <PlotCanvas draw={drawRight} label={e.chartModes} />
+            <p className="oc-note">{e.noteModes}</p>
+          </figure>
           <table className="oc-table">
             <caption>{fill(e.modeTableCaption, { t: fixed(t, 1) })}</caption>
             <thead>
@@ -155,16 +174,16 @@ export function WindStops({
                   <td>{cmText(model.amplitude(m.n, t))}</td>
                 </tr>
               ))}
+              {model.slope ? (
+                <tr>
+                  <th scope="row">{e.rowTilt}</th>
+                  <td>—</td>
+                  <td>{e.fadesNever}</td>
+                  <td>{cmText(model.slope.surfaceSpeed)}</td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
-        </figure>
-
-        <div className="oc-right oc-area-read">
-          <figure className="oc-fig">
-            <div className="oc-cap">{e.chartModes}</div>
-            <PlotCanvas draw={drawRight} label={e.chartModes} />
-            <p className="oc-note">{e.noteModes}</p>
-          </figure>
           <p className="oc-line">{oneLayerText(L, model)}</p>
           {simulator ? (
             <p className="oc-line">
@@ -173,7 +192,7 @@ export function WindStops({
               </button>
             </p>
           ) : (
-            <p className="oc-note">{e.simulatorOutOfRange}</p>
+            <p className="oc-note">{world === "earth" ? e.simulatorOutOfRange : e.simulatorEarthOnly}</p>
           )}
         </div>
       </main>
@@ -184,7 +203,21 @@ export function WindStops({
         </button>
         <span className="oc-time">{fill(o.clock, { t: fixed(t, 1) })}</span>
         <div className="oc-track">
-          <input type="range" onPointerUp={releaseFocus} min={0} max={STOPS_END} step={0.1} value={t} aria-label={o.timelineAria} onChange={(ev) => dispatch({ type: "seek", t: Number(ev.target.value) })} />
+          {finite ? (
+            <span className="oc-mark" style={{ left: `calc(8px + (100% - 16px) * ${-model.start / (STOPS_END - model.start)})` }}>
+              {e.markStop}
+            </span>
+          ) : null}
+          <input
+            type="range"
+            onPointerUp={releaseFocus}
+            min={model.start}
+            max={STOPS_END}
+            step={0.1}
+            value={t}
+            aria-label={o.timelineAria}
+            onChange={(ev) => dispatch({ type: "seek", t: Number(ev.target.value) })}
+          />
         </div>
         <span className="oc-end">{fill(o.hoursValue, { v: String(STOPS_END) })}</span>
         <span className="oc-rate">

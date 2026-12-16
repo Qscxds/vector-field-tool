@@ -1,5 +1,6 @@
 /**
- * Round 17 (AF): the Ekman views' state, every number derived by hand.
+ * Round 17 (AF), round 18 (AG): the Ekman views' state, every number derived by hand. The camera and
+ * the column's scale are in column.test.ts.
  *
  * The slides' case (30° N, A = 0.1 m²/s, a wind of 8 m/s): τ = 1.2 · 0.0013 · 8² = 0.09984 N/m²,
  * |W(0)| = 0.09984 / (1025 · √(7.2921159e-6)) = 0.09984 / 2.767902 = 0.0360707 m/s (slide 8: 3.6),
@@ -8,34 +9,35 @@
  * fading times 1/k = 11.258 h, 1/(9k) = 1.2509 h, 1/(25k) = 0.450317 h; f = 0.262516 per hour.
  */
 import { describe, expect, it } from "vitest";
+import { CAMERA_3D, CAMERA_ABOVE } from "./column";
+import { coriolisSI, layerSeries, layerSteadyAt, MODE_TERMS, seriesAt } from "./ekman";
 import {
-  COLUMN_DEPTH,
-  isReference,
-  modesFrame,
-  modesReach,
-  MODES_IM_HALF,
-  spiralRing,
-  CAMERA_3D,
-  CAMERA_ABOVE,
+  BLOW_SLIDER,
+  blowFromSlider,
+  blowToSlider,
+  clockStart,
+  coriolisOf,
   EKMAN_DEFAULTS,
   ekmanReducer,
   exploreFromStops,
   initialEkmanState,
+  isReference,
   labEntry,
   labKeyCommand,
   labQuery,
-  orbit,
-  project,
+  modesFrame,
+  modesReach,
+  MODES_IM_HALF,
   RANGES,
-  ringFor,
+  snapControls,
   snapTo,
   spiralModel,
   STOPS_END,
   stopsModel,
   VIEW_ORDER,
   windStressFromSpeed,
+  type EkmanControls,
 } from "./ekman-lab";
-import { coriolisSI, layerSeries, layerSteadyAt, seriesAt } from "./ekman";
 import type { KeyInput } from "./experiments";
 import { cAbs, cSub } from "./physics";
 
@@ -72,11 +74,26 @@ describe("the controls", () => {
     expect(windStressFromSpeed(16)).toBeCloseTo(4 * 0.09984, 12);
   });
 
-  it("choose the surface ring: 1, 2 or 5 times a power of ten", () => {
-    expect(ringFor(0.0360707)).toBe(0.05);
-    expect(ringFor(0.02)).toBeCloseTo(0.02, 15);
-    expect(ringFor(0.00023)).toBeCloseTo(0.0005, 15);
-    expect(ringFor(0.6)).toBeCloseTo(1, 15);
+  it("snap the round-18 controls: the world, the hours of wind, the tilt", () => {
+    const snap = (patch: Partial<EkmanControls>) => snapControls(EKMAN_DEFAULTS, patch);
+    expect(EKMAN_DEFAULTS).toMatchObject({ world: "earth", blow: Infinity, tilt: 0 });
+    expect(snap({ world: "mars" }).world).toBe("mars");
+    for (const bad of ["pluto", "constructor", "__proto__"]) expect(snap({ world: bad as never }).world).toBe("earth");
+    expect([snap({ blow: 12.4 }).blow, snap({ blow: 0 }).blow, snap({ blow: 500 }).blow, snap({ blow: Infinity }).blow]).toEqual([12, 1, 72, Infinity]);
+    expect(snap({ blow: Number.NaN }).blow).toBe(Infinity);
+    expect([snap({ tilt: 1.3 }).tilt, snap({ tilt: -2 }).tilt, snap({ tilt: 9 }).tilt]).toEqual([1.5, 0, 5]);
+    // The slider's last step, beyond 72 h, is the endless wind.
+    expect([BLOW_SLIDER.min, BLOW_SLIDER.max]).toEqual([1, 73]);
+    for (const hours of [1, 12, 72, Infinity]) expect(blowFromSlider(blowToSlider(hours))).toBe(hours);
+    expect([blowToSlider(Infinity), blowFromSlider(73)]).toEqual([73, Infinity]);
+  });
+
+  it("take f from the world and the latitude", () => {
+    // f = 2Ω sin 30° = Ω: 7.2921159e-5, 2π/88642.44 = 7.088236e-5, 2π/2360592 = 2.661699e-6 rad/s.
+    expect(coriolisOf({ lat: 30, world: "earth" })).toBeCloseTo(7.2921159e-5, 15);
+    expect(coriolisOf({ lat: 30, world: "mars" })).toBeCloseTo(7.088236e-5, 11);
+    expect(coriolisOf({ lat: -30, world: "moon" })).toBeCloseTo(-2.661699e-6, 12);
+    expect(coriolisOf({ lat: 0, world: "moon" })).toBe(0);
   });
 });
 
@@ -98,26 +115,26 @@ describe("the steady wind", () => {
     expect(m.transportAngle).toBe(90);
     // M = τ/(ρ f) = 0.09984 / 0.074744188 = 1.335759 m²/s.
     expect(cAbs(m.M)).toBeCloseTo(1.335759, 5);
-    expect(m.axisDepth).toBe(200);
-    expect(m.ring).toBe(0.05);
   });
 
-  it("keeps one frame, so the sliders show: 200 m deep, a ring that holds the slides' spiral", () => {
-    expect(COLUMN_DEPTH).toBe(200);
-    // A = 0.3: d = √(0.6 / 7.2921e-5) = 90.71 m, πd = 285 m, deeper than the column; A = 0.01: πd = 52 m.
-    expect(spiralModel({ ...EKMAN_DEFAULTS, A: 0.3 })!.axisDepth).toBe(200);
-    expect(spiralModel({ ...EKMAN_DEFAULTS, A: 0.01 })!.axisDepth).toBe(200);
-    expect(spiralModel({ ...EKMAN_DEFAULTS, profile: "stronger" })!.axisDepth).toBe(200);
-    // 4 m/s: τ = 0.02496, a quarter of the slides' 3.607 cm/s = 0.902 cm/s, drawn on the slides' 5 cm/s ring.
-    expect(spiralRing(0.009018)).toBe(0.05);
-    expect(spiralModel({ ...EKMAN_DEFAULTS, wind: 4 })!.ring).toBe(0.05);
-    // 12 m/s: 2.25 × 3.607 = 8.116 cm/s needs the 10 cm/s ring.
-    expect(spiralModel({ ...EKMAN_DEFAULTS, wind: 12 })!.ring).toBeCloseTo(0.1, 15);
+  it("goes deeper and faster where the world turns slowly, at the same angles", () => {
+    // The Moon at 30°: d = √(0.2 / 2.661699e-6) = 274.117 m, |W(0)| = 0.09984 / (1025 √2.661699e-7) =
+    // 0.188800 m/s, then e^{−1}, e^{−2}, e^{−π} of it. M = 0.09984 / (1025 · 2.661699e-6) = 36.595 m²/s.
+    const moon = spiralModel({ ...EKMAN_DEFAULTS, world: "moon" })!;
+    expect(moon.rows.map((r) => Math.round(r.depth))).toEqual([0, 274, 548, 861]);
+    expect(moon.rows.map((r) => r.speed * 100)).toEqual([expect.closeTo(18.87997, 4), expect.closeTo(6.94555, 4), expect.closeTo(2.55513, 4), expect.closeTo(0.815877, 5)]);
+    expect(moon.rows.map((r) => Math.round(r.angle))).toEqual([45, 102, 160, 225]);
+    expect(cAbs(moon.M)).toBeCloseTo(36.595, 3);
+    expect(moon.transportAngle).toBe(90);
+    // Mars turns almost like the Earth: 2π/88642.44 gives M = 1.374177 instead of 1.335759 m²/s.
+    expect(cAbs(spiralModel({ ...EKMAN_DEFAULTS, world: "mars" })!.M)).toBeCloseTo(1.374177, 5);
   });
 
   it("knows the slides' case, whatever the depth looked at", () => {
     expect(isReference(EKMAN_DEFAULTS)).toBe(true);
-    expect(isReference({ ...EKMAN_DEFAULTS, probe: 80, H: 150 })).toBe(true);
+    const elsewhere: EkmanControls = { ...EKMAN_DEFAULTS, probe: 80, H: 150, blow: 12, tilt: 2 };
+    expect(isReference(elsewhere)).toBe(true);
+    expect(isReference({ ...EKMAN_DEFAULTS, world: "mars" })).toBe(false);
     expect(isReference({ ...EKMAN_DEFAULTS, A: 0.11 })).toBe(false);
     expect(isReference({ ...EKMAN_DEFAULTS, lat: -30 })).toBe(false);
     expect(isReference({ ...EKMAN_DEFAULTS, profile: "weaker" })).toBe(false);
@@ -166,8 +183,8 @@ describe("the wind stops", () => {
     expect(m.modes.map((r) => r.lambda.re)).toEqual([expect.closeTo(-0.0888264, 6), expect.closeTo(-0.799438, 5), expect.closeTo(-2.22066, 4)]);
     expect(m.modes.every((r) => r.lambda.im === -m.fh)).toBe(true);
     expect(m.modes.map((r) => r.efold)).toEqual([expect.closeTo(11.2579, 3), expect.closeTo(1.25088, 4), expect.closeTo(0.450316, 5)]);
-    // The start is the steady layer current (|W(0)| ≈ 3.6 cm/s): the ring is 5 cm/s.
-    expect(m.ring).toBe(0.05);
+    // After an endless wind the clock begins at the stop; the sea is flat.
+    expect([m.start, m.share, m.slope]).toEqual([0, null, null]);
     expect(stopsModel({ ...EKMAN_DEFAULTS, lat: 0 }).period).toBeNull();
   });
 
@@ -190,6 +207,60 @@ describe("the wind stops", () => {
     expect(seriesAt(layerSeries(params), -30, 7200)).toEqual(later);
   });
 
+  it("runs from the first hour of a finite wind and keeps its modes' sizes", () => {
+    // 12 h of wind: |1 − e^{λ_0 T}| = 1.344402 (30° N turns by 3.1502 rad in 12 h), |c_0| = 2 · 0.09984 /
+    // (1025 · 100 · 7.69825e-5) = 0.0253057 m/s.
+    const m = stopsModel({ ...EKMAN_DEFAULTS, blow: 12 });
+    expect(m.start).toBe(-12);
+    expect(m.share).toBeCloseTo(1.344402, 6);
+    expect(m.amplitude(0, -12)).toBe(0);
+    expect(m.amplitude(0, 0)).toBeCloseTo(0.0340211, 7);
+    // After 12 h more: e^{−0.0888264 · 12} = 0.344412 of it.
+    expect(m.amplitude(0, 12)).toBeCloseTo(0.0117173, 7);
+    expect(m.at(40, -12)).toEqual({ re: 0, im: 0 });
+    // The dashed curve of every frame is the current at the stop, cached per depth.
+    const params = { A: 0.1, f: coriolisSI(30), tau: windStressFromSpeed(8), H: 100 };
+    const series = layerSeries(params, MODE_TERMS, 12 * 3600);
+    for (const depth of [0, 35, 100]) {
+      expect(m.at(depth, 0)).toEqual(seriesAt(series, -depth, 0));
+      expect(m.at(depth, 0)).toBe(m.at(depth, 0));
+      expect(m.at(depth, -5)).toEqual(seriesAt(series, -depth, -5 * 3600));
+    }
+  });
+
+  it("adds gravity only on a tilted sea, and that current stays", () => {
+    // 3 cm per 100 km: g s = 9.82 · 3e-7. W(0) = (g s/f)(1 − 1/cosh(mH)), mH = 1.909466 (1 + i):
+    // 4.604707 cm/s at 75.629° to the right of downhill; Mars (3.73) 1.796259 at 75.031°; the Moon
+    // (1.62) 2.415896 at 6.3305°: it turns too slowly to turn the water aside.
+    const at = (world: "earth" | "mars" | "moon") => stopsModel({ ...EKMAN_DEFAULTS, world, tilt: 3 }).slope!;
+    expect(at("earth").push).toBeCloseTo(2.946e-6, 15);
+    expect([at("earth").surfaceSpeed, at("mars").surfaceSpeed, at("moon").surfaceSpeed].map((v) => v * 100)).toEqual([
+      expect.closeTo(4.604707, 5),
+      expect.closeTo(1.796259, 5),
+      expect.closeTo(2.415896, 5),
+    ]);
+    expect([at("earth").surfaceAngle, at("mars").surfaceAngle, at("moon").surfaceAngle]).toEqual([
+      expect.closeTo(75.629, 3),
+      expect.closeTo(75.0308, 3),
+      expect.closeTo(6.3305, 3),
+    ]);
+    // 48 h after the stop the wind's part is |c_0| e^{−4.263667} = 3.5607e-4 m/s: what is left is the tilt's.
+    const m = stopsModel({ ...EKMAN_DEFAULTS, tilt: 3 });
+    expect(cAbs(cSub(m.at(0, 48), m.slope!.at(0)))).toBeCloseTo(3.5607e-4, 8);
+    // The modes and their λ_n do not know about it, and the water below the layer stays still.
+    expect(m.modes).toEqual(stopsModel(EKMAN_DEFAULTS).modes);
+    expect(m.at(101, 0)).toEqual({ re: 0, im: 0 });
+  });
+
+  it("turns by the world's f, fades by A and H alone", () => {
+    const [earth, mars, moon] = (["earth", "mars", "moon"] as const).map((world) => stopsModel({ ...EKMAN_DEFAULTS, world }));
+    expect([mars.kh, moon.kh]).toEqual([earth.kh, earth.kh]);
+    // One turn at 30° is the world's own rotation period: 2π/(2Ω sin 30°) = 2π/Ω.
+    expect(mars.period).toBeCloseTo(24.6229, 10);
+    expect(moon.period).toBeCloseTo(655.72, 9);
+    expect(moon.modes.map((r) => r.efold)).toEqual(earth.modes.map((r) => r.efold));
+  });
+
   it("draws the eigenvalues in a frame that lets the sliders move them", () => {
     // −25k = −2.2207 per hour; 1.1 × 2.2207 = 2.443 fits the step 2.5.
     const frame = modesFrame(stopsModel(EKMAN_DEFAULTS).modes);
@@ -209,35 +280,8 @@ describe("the wind stops", () => {
     expect(exploreFromStops(EKMAN_DEFAULTS)).toEqual({ k: 0.089, lat: 30 });
     // H = 20 m: k = 0.1 π² / 1600 · 3600 = 2.22 per hour, beyond the slider's 0.1.
     expect(exploreFromStops({ ...EKMAN_DEFAULTS, H: 20 })).toBeNull();
-  });
-});
-
-describe("the camera", () => {
-  it("looks from above with north up and east to the right", () => {
-    expect(project(CAMERA_ABOVE, 1, 0, 0)).toEqual({ x: 1, y: expect.closeTo(0, 15), depth: expect.closeTo(0, 15) });
-    expect(project(CAMERA_ABOVE, 0, 1, 0)).toEqual({ x: 0, y: 1, depth: expect.closeTo(0, 15) });
-    // Higher points are nearer the eye from above.
-    expect(project(CAMERA_ABOVE, 0, 0, 1).depth).toBeCloseTo(-1, 15);
-  });
-
-  it("keeps horizontal lengths from the side and never mirrors", () => {
-    const side = { yaw: 40, pitch: 0 };
-    const e = project(side, 1, 0, 0);
-    expect(Math.hypot(e.x, e.depth)).toBeCloseTo(1, 15);
-    expect(project(side, 0, 0, 1)).toEqual({ x: 0, y: 1, depth: expect.closeTo(0, 15) });
-    // In screen terms (x right, y up, toward the eye = −depth) east, north, up stay a right-handed
-    // frame: det[E; N; U] = +1 for every camera (a mirror image would give −1).
-    const det = (cam: { yaw: number; pitch: number }) => {
-      const [a, b, c] = [project(cam, 1, 0, 0), project(cam, 0, 1, 0), project(cam, 0, 0, 1)].map((p) => [p.x, p.y, -p.depth]);
-      return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
-    };
-    for (const cam of [side, CAMERA_3D, CAMERA_ABOVE, { yaw: 135, pitch: 60 }]) expect(det(cam)).toBeCloseTo(1, 12);
-  });
-
-  it("orbits within 0° to 90° of pitch and wraps the yaw", () => {
-    expect(orbit(CAMERA_3D, 0, 100)).toEqual({ yaw: -32, pitch: 90 });
-    expect(orbit(CAMERA_3D, 0, -100)).toEqual({ yaw: -32, pitch: 0 });
-    expect(orbit({ yaw: 170, pitch: 10 }, 20, 0)).toEqual({ yaw: -170, pitch: 10 });
+    // The simulator's f is the Earth's.
+    expect(exploreFromStops({ ...EKMAN_DEFAULTS, world: "mars" })).toBeNull();
   });
 });
 
@@ -253,6 +297,39 @@ describe("the Ekman views' state", () => {
     expect(s).toMatchObject({ t: 0, playing: true });
     s = ekmanReducer(s, { type: "enter" });
     expect(s).toMatchObject({ t: 0, playing: false, answer: false });
+  });
+
+  it("starts the clock when the wind begins and holds it between there and the end", () => {
+    let s = ekmanReducer(initialEkmanState(), { type: "seek", t: 20 });
+    // A new duration shows its own current at the stop: t = 0, paused.
+    s = ekmanReducer(ekmanReducer(s, { type: "togglePlay" }), { type: "controls", patch: { blow: 12 } });
+    expect(s).toMatchObject({ t: 0, playing: false });
+    expect(clockStart(s.controls)).toBe(-12);
+    s = ekmanReducer(s, { type: "restart" });
+    expect(s).toMatchObject({ t: -12, playing: false });
+    s = ekmanReducer(ekmanReducer(s, { type: "togglePlay" }), { type: "tick", dt: 3 });
+    expect(s.t).toBeCloseTo(-6, 12);
+    expect(ekmanReducer(s, { type: "seek", t: -40 }).t).toBe(-12);
+    expect(ekmanReducer(s, { type: "seek", t: 400 }).t).toBe(STOPS_END);
+    expect(ekmanReducer(s, { type: "seek", t: Number.NaN })).toBe(s);
+    // Another slider leaves the clock running.
+    expect(ekmanReducer(s, { type: "controls", patch: { world: "moon" } })).toMatchObject({ t: s.t, playing: true });
+    // At the end Play begins with the wind again; a shorter wind puts the clock back to its stop.
+    const end = ekmanReducer(s, { type: "tick", dt: 1000 });
+    expect(ekmanReducer(end, { type: "togglePlay" })).toMatchObject({ t: -12, playing: true });
+    expect(ekmanReducer({ ...s, t: -10 }, { type: "controls", patch: { blow: 2 } }).t).toBe(0);
+    expect(clockStart({ blow: Infinity })).toBe(0);
+  });
+
+  it("turns and zooms the picture, and leaves the state alone at the zoom's end", () => {
+    const s = initialEkmanState();
+    expect(ekmanReducer(s, { type: "orbit", dx: 10, dy: 5 }).camera).toEqual({ yaw: -28, pitch: 24, zoom: 1 });
+    const out = ekmanReducer(s, { type: "zoom", factor: 0.5 });
+    expect(out.camera).toEqual({ ...CAMERA_3D, zoom: 0.5 });
+    expect(ekmanReducer(out, { type: "camera", camera: { ...CAMERA_ABOVE, zoom: 0.5 } }).camera).toEqual({ yaw: 0, pitch: 90, zoom: 0.5 });
+    expect(ekmanReducer(s, { type: "zoom", factor: 1 })).toBe(s);
+    // Entering a view keeps the controls and the camera.
+    expect(ekmanReducer(out, { type: "enter" }).camera).toBe(out.camera);
   });
 
   it("snaps controls and leaves the state alone when nothing changes", () => {

@@ -5,6 +5,10 @@
  * is in em of a root size taken from the window, so a projector at 1920 x 1080 and a laptop at
  * 1280 x 720 show the same layout. The top bar never cuts its title or subtitle: where the tabs do
  * not fit beside them they take a second row (at most 860 px: title and tools, then the tabs).
+ *
+ * Round 18 (AG): the Ekman views are three columns, the variables | the 3D column | the numbers; a
+ * column that does not fit its height scrolls by itself. At most 860 px: the picture, the variables
+ * under it, the numbers, and the page scrolls.
  */
 export const OC_CSS = `
 .oc-root { position: fixed; inset: 0; overflow: auto; background: #ffffff; color: #1C4254; font-family: Arial, "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: clamp(12px, min(1.05vw, 1.95vh), 22px); line-height: 1.35; }
@@ -32,40 +36,46 @@ export const OC_CSS = `
 .oc-math { font-size: 1.12em; color: #0B2D41; }
 .oc-math + .oc-math { margin-left: 1.4em; }
 .oc-symbols { display: block; margin-top: 0.15em; font-size: 0.78em; color: #506C79; }
-.oc-head.oc-head-top { align-items: flex-start; }
-.oc-model.oc-wide { max-width: 40em; white-space: normal; text-align: left; line-height: 1.45; }
-.oc-model.oc-wide .oc-math { display: inline-block; margin: 0 1.4em 0 0; }
-.oc-model.oc-wide .oc-math + .oc-math { margin-left: 0; }
-.oc-questions { margin: 0.35em 0 0; padding: 0; list-style: none; display: grid; gap: 0.15em; font-size: 1.02em; color: #1C4254; }
+.oc-headstack h1 { margin: 0; font-size: 1.95em; line-height: 1.15; font-weight: 700; color: #0B2D41; }
+.oc-headstack .oc-sub { margin-top: 0.2em; }
+.oc-model.oc-row { margin-top: 0.35em; white-space: normal; text-align: left; line-height: 1.45; }
+.oc-model.oc-row small { display: inline-block; margin-right: 1.4em; }
+.oc-model.oc-row .oc-math { display: inline-block; margin: 0 1.8em 0 0; white-space: pre-wrap; }
+.oc-model.oc-row .oc-symbols { line-height: 1.35; }
+.oc-questions { margin: 0.2em 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.15em 2.4em; font-size: 1.02em; color: #1C4254; }
 .oc-questions b { margin-right: 0.45em; font-size: 0.8em; letter-spacing: 0.05em; text-transform: uppercase; color: #007976; }
-.oc-formula { max-width: 32em; font-size: 0.88em; color: #1C4254; }
-.oc-controls { display: grid; grid-template-columns: auto minmax(6em, 1fr) auto; align-items: center; gap: 0.3em 0.9em; }
-.oc-controls .oc-slider { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
-.oc-controls .oc-slider input { width: 100%; }
-.oc-controls .oc-slider output { min-width: 0; white-space: nowrap; }
-.oc-controls .oc-switch, .oc-controls .oc-formula { grid-column: 1 / -1; }
+.oc-controls { display: flex; flex-direction: column; gap: 0.6em; min-height: 0; overflow-y: auto; }
+.oc-field { min-width: 0; }
+.oc-field label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 0 0.8em; }
+.oc-field label span, .oc-fieldname { font-weight: 700; color: #0B2D41; }
+.oc-field output { text-align: right; font-variant-numeric: tabular-nums; color: #0B2D41; }
+.oc-field input { grid-column: 1 / -1; box-sizing: border-box; width: 100%; height: 1.2em; margin: 0; accent-color: #007976; }
+.oc-field .oc-switch { margin: 0.2em 0 0; }
+.oc-field .oc-switch button { flex: 1 1 0; padding: 0 0.4em; }
+.oc-aside { margin: 0.1em 0 0; font-size: 0.78em; line-height: 1.3; color: #506C79; }
 .oc-sliders { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 2.5em; margin-top: 0.7em; }
 .oc-slider { display: flex; align-items: center; gap: 0.7em; }
 .oc-slider span { font-weight: 700; color: #0B2D41; }
 .oc-slider input { width: 13em; accent-color: #007976; }
 .oc-slider output { min-width: 7.5em; font-variant-numeric: tabular-nums; color: #0B2D41; }
 .oc-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.6em; min-height: 0; }
-.oc-main-3d { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "fig ctl" "fig read"; gap: 0.9em 2.6em; }
+.oc-main-3d { grid-template-columns: minmax(0, 17.5em) minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "ctl fig read"; gap: 2em; }
 .oc-area-ctl { grid-area: ctl; }
 .oc-area-fig { grid-area: fig; }
 .oc-area-read { grid-area: read; }
-.oc-main-3d > .oc-area-fig, .oc-main-3d > .oc-area-read { overflow-y: auto; }
-.oc-figbar .oc-cap { margin-bottom: 0; }
+.oc-main-3d > .oc-area-read { overflow-y: auto; }
 .oc-fig { margin: 0; display: flex; flex-direction: column; min-height: 0; }
 .oc-right { display: flex; flex-direction: column; gap: 0.6em; min-height: 0; }
-.oc-right > .oc-fig { flex: 1 1 auto; }
+.oc-right > .oc-fig { flex: 1 0 auto; }
+.oc-area-read .oc-canvas { min-height: 8.5em; }
 .oc-cap { height: 1.9em; margin-bottom: 0.2em; display: flex; align-items: center; font-size: 0.82em; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #0B2D41; }
+.oc-cap.oc-plain { text-transform: none; font-size: 0.9em; letter-spacing: 0; }
 .oc-switch { height: 1.9em; margin-bottom: 0.2em; display: flex; }
-.oc-switch.oc-inline { margin-bottom: 0; }
-.oc-figbar { min-height: 1.9em; margin-bottom: 0.2em; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 1.8em; }
+.oc-figbar { min-height: 1.9em; margin-bottom: 0.2em; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3em 1.8em; }
 .oc-figbar .oc-switch { margin-bottom: 0; }
-.oc-figbar .oc-slider input { width: 10em; }
-.oc-figbar .oc-slider output { min-width: 4em; }
+.oc-zoom { display: flex; align-items: center; gap: 0.3em; }
+.oc-zoomvalue { appearance: none; border: 0; background: none; min-width: 3.6em; font: inherit; font-size: 0.85em; font-variant-numeric: tabular-nums; color: #506C79; cursor: pointer; }
+.oc-zoomvalue:hover { color: #0B2D41; }
 .oc-switch button { appearance: none; border: 1px solid #C4DCE1; background: #ffffff; color: #506C79; font: inherit; font-size: 0.82em; padding: 0 0.85em; cursor: pointer; white-space: nowrap; }
 .oc-switch button + button { border-left: 0; }
 .oc-switch button:first-child { border-radius: 0.3em 0 0 0.3em; }
@@ -97,6 +107,7 @@ export const OC_CSS = `
 .oc-answer { padding-top: 0.5em; border-top: 1px solid #C4DCE1; }
 .oc-answer h2 { margin: 0 0 0.25em; font-size: 0.8em; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #C54A22; }
 .oc-answer p { margin: 0 0 0.35em; font-size: 1.02em; line-height: 1.45; color: #0B2D41; }
+.oc-area-read .oc-answer p { font-size: 0.97em; line-height: 1.4; }
 .oc-bar { display: flex; align-items: center; gap: 1em; padding-top: 0.55em; border-top: 1px solid #DCE7EA; }
 .oc-play { appearance: none; border: 0; background: #0B2D41; color: #ffffff; font: inherit; font-weight: 700; min-width: 7em; padding: 0.45em 1.1em; border-radius: 0.3em; cursor: pointer; white-space: nowrap; }
 .oc-play:hover { background: #1C4254; }
@@ -115,6 +126,9 @@ export const OC_CSS = `
 .oc-keys { margin: 0; display: flex; justify-content: space-between; gap: 1em; font-size: 0.72em; color: #7D939D; }
 .oc-keys a { color: #7D939D; }
 .oc-root button:focus-visible, .oc-root input:focus-visible, .oc-root a:focus-visible { outline: 2px solid #007976; outline-offset: 2px; }
+@media (max-width: 1000px) {
+  .oc-main-3d { grid-template-columns: minmax(0, 15em) minmax(0, 1.1fr) minmax(0, 1.1fr); gap: 1.4em; }
+}
 @media (max-width: 860px) {
   .oc-root { font-size: 14px; }
   .oc-page { height: auto; min-height: 0; padding: 0.8em 1em; }
@@ -123,12 +137,15 @@ export const OC_CSS = `
   .oc-head { flex-direction: column; align-items: flex-start; gap: 0.6em; }
   .oc-model { text-align: left; white-space: normal; }
   .oc-group { margin-left: 0; padding-left: 0; border-left: 0; }
-  .oc-main { grid-template-columns: minmax(0, 1fr); gap: 1.4em; }
-  .oc-main-3d { grid-template-rows: none; grid-template-areas: "ctl" "fig" "read"; }
-  .oc-main-3d > .oc-area-fig, .oc-main-3d > .oc-area-read { overflow-y: visible; }
-  .oc-controls .oc-switch { height: auto; }
-  .oc-controls .oc-switch button { flex: 1 1 0; min-height: 1.9em; white-space: normal; line-height: 1.2; padding: 0.2em 0.5em; }
+  .oc-main, .oc-main-3d { grid-template-columns: minmax(0, 1fr); gap: 1.4em; }
+  .oc-main-3d { grid-template-rows: none; grid-template-areas: "fig" "ctl" "read"; }
+  .oc-controls, .oc-main-3d > .oc-area-read { overflow-y: visible; }
+  .oc-sliders { width: 100%; }
+  .oc-sliders .oc-slider { flex: 1 1 100%; flex-wrap: wrap; justify-content: space-between; gap: 0 0.7em; }
+  .oc-sliders .oc-slider input { order: 1; flex: 1 1 100%; width: 100%; min-width: 0; margin: 0; }
+  .oc-sliders .oc-slider output { min-width: 0; }
   .oc-canvas { flex: none; min-height: 0; aspect-ratio: 1 / 0.85; }
+  .oc-area-fig .oc-canvas { aspect-ratio: 1 / 1; }
   .oc-bar { flex-wrap: wrap; }
   .oc-track { order: 9; flex-basis: 100%; }
   .oc-table { display: block; overflow-x: auto; font-size: 0.85em; }
