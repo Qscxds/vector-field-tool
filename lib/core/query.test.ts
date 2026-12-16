@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileSystem } from "./parse";
-import { querySolution, timeUncertainty, TOLERANCE_SAFETY } from "./query";
+import { querySolution, timeUncertainty, TOLERANCE_SAFETY, type QueryHit } from "./query";
 import type { Box } from "./types";
 
 /** The shells' stop box for a [-3, 3]² problem: 20 times the entered range (lib/interactive fixedStopBox). */
@@ -43,10 +43,8 @@ describe("querySolution: coordinate targets (kind x / y) of first-order equation
     expect(Math.abs(h.y - 7.38905609893065)).toBeLessThanOrEqual(h.error.position);
     expect(h.error.position).toBeGreaterThanOrEqual(TOLERANCE_SAFETY * 1e-6 * 7.389);
     expect(r.forward.status).toBe("left_box");
-    // The exit is the LINEAR cut of the last accepted segment (integrate.ts): for y = e^t over a
-    // step h the chord meets y = 60 up to h²/8 too early in t (second-order interpolation error,
-    // y''/y' = 1); the controller's step for y' = y at rtol 1e-6 is about 0.3, so within 0.02.
-    expect(Math.abs(r.forward.tEnd - Math.log(60))).toBeLessThan(0.02);
+    // The exit is where the solution meets y = 60, at speed 60: 10 (1e-9 + 1e-6 * 60.2) / 60 = 1.01e-5 in time.
+    expect(Math.abs(r.forward.tEnd - Math.log(60))).toBeLessThan(1.01e-5);
     expect(r.backward.status).toBe("completed");
     expect(r.backward.tEnd).toBe(-10);
 
@@ -152,13 +150,14 @@ describe("querySolution: a planar system", () => {
     expect(r.hits[3]).toMatchObject({ t: 0, x: 0, y: 1, error: { t: 0 } });
     expect(r.note).toBe("possibly_more_beyond_span");
     expect(Math.abs(r.hits[4].t - Math.PI)).toBeLessThan(1e-6);
-    // Only the start: x' = 0, y' = 1 from (0, 0) never leaves x = 0 except... it stays on it: every
-    // stored point has x = 0 exactly, so the answer is the whole polyline; the note says the start
-    // is a hit only when it is the sole one, which a one-step case shows with y as the target.
+    // Only the start: from (0, 0) with x' = 0, y' = 1 the solution leaves y = 0 at once and stays on x = 0,
+    // which it does not reach again.
     const up = compileSystem({ f: "0", g: "1" });
-    const only = querySolution(up, { x: 0, y: 0 }, { kind: "y", value: 0 }, { tSpan: 1, stopBox: STOP });
-    expect(only.hits).toHaveLength(1);
-    expect(only.note).toBe("target_is_start");
+    for (const kind of ["x", "y"] as const) {
+      const only = querySolution(up, { x: 0, y: 0 }, { kind, value: 0 }, { tSpan: 1, stopBox: STOP });
+      expect(only.hits, kind).toHaveLength(1);
+      expect(only.note, kind).toBe("target_is_start");
+    }
   });
 
   it("kind time: pi maps (1, 0) to (-1, 0); beyond the reach it is stopped_before_target with the stop time", () => {
@@ -226,14 +225,15 @@ describe("timeUncertainty (Phase O.0c: the time a student may trust)", () => {
 /** The largest position error a hit at p may claim: the tolerance part of the header's estimate, plus 1% for the time part. */
 const tightError = (p: { x: number; y: number }) => 1.01 * TOLERANCE_SAFETY * (1e-9 + 1e-6 * Math.hypot(p.x, p.y));
 
+const cooling = compileSystem({ f: "1", g: "-0.1*(y - 20)", variables: "ty" });
+/** y(t) = 20 + 70 e^(-t/10) from y(0) = 90. */
+const cooled = (t: number) => 20 + 70 * Math.exp(-t / 10);
+/** Wide enough for both directions: the largest value is y(-50) = 20 + 70 e^5 = 10409. */
+const WIDE: Box = { x: { min: -1000, max: 1000 }, y: { min: -2e4, max: 2e4 } };
+
 describe("querySolution: the target is exactly where the span ends ([core-fix] 1)", () => {
   // The kernel's x of a first-order equation is the student's t. It is accumulated step by step, so
   // after 20 units it may read 19.999999999999996: no sign change, and y(20) was "not reached".
-  const cooling = compileSystem({ f: "1", g: "-0.1*(y - 20)", variables: "ty" });
-  // y(t) = 20 + 70 e^(-t/10) from y(0) = 90.
-  const cooled = (t: number) => 20 + 70 * Math.exp(-t / 10);
-  // Wide enough for both directions: the largest value is y(-50) = 20 + 70 e^5 = 10409.
-  const WIDE: Box = { x: { min: -1000, max: 1000 }, y: { min: -2e4, max: 2e4 } };
   const whole = Array.from({ length: 50 }, (_, i) => i + 1);
 
   it("dy/dt = -0.1(y - 20), y(0) = 90: y(T) with tSpan = T, for T = 1..50 and T = -1..-50", () => {
@@ -457,5 +457,308 @@ describe("querySolution: the target is on the edge of the stop box ([core-fix] 2
     const s = querySolution(saddle, { x: 60, y: 1 }, { kind: "x", value: 60 }, { tSpan: 100, stopBox: STOP });
     expect(s.note).toBe("target_is_start");
     expect(s.hits).toHaveLength(1);
+  });
+});
+
+/** A first-order equation dy/dt = g(t, y), asked from (t, y) = (0, y0). */
+const firstOrder = (g: string, y0: number, value: number, tSpan = 20) =>
+  querySolution(compileSystem({ f: "1", g, variables: "ty" }), { x: 0, y: y0 }, { kind: "y", value }, { tSpan, stopBox: WIDE });
+
+/** One hit per expected time, within 0.001 and within its own ± of it, and that ± says something (first order: the point's ±). */
+function expectTimes(hits: QueryHit[], times: number[], widest: number, first = false) {
+  const found = hits.map((h) => (first ? h.x : h.t));
+  expect(found, `found at ${found.join(", ")}`).toHaveLength(times.length);
+  hits.forEach((h, i) => {
+    const uncertainty = first ? h.error.position : timeUncertainty(h);
+    expect(Math.abs(found[i] - times[i]), `hit ${i} at ${found[i]}, expected ${times[i]} ± ${uncertainty}`).toBeLessThanOrEqual(Math.min(uncertainty, 1e-3));
+    expect(uncertainty, `the ± of hit ${i}`).toBeLessThan(widest);
+  });
+}
+
+describe("querySolution: the search lands exactly on the target ([core-fix] 3)", () => {
+  // Brent's search stops at once when a trial is exactly on the target. The bracket left over then, up
+  // to the whole step, was reported as the time error: y(2) = 77.311153 ± 12.7.
+  it("dy/dt = -0.1(y - 20), y(0) = 90: y(t) for every quarter of a unit, with the ± of the integration and no more", () => {
+    for (let k = -79; k <= 79; k++) {
+      if (k === 0) continue;
+      const t = k / 4;
+      const r = querySolution(cooling, { x: 0, y: 90 }, { kind: "x", value: t }, { tSpan: 20, stopBox: WIDE });
+      expect(r.hits, `t = ${t}`).toHaveLength(1);
+      const [h] = r.hits;
+      expect(Math.abs(h.y - cooled(t)), `t = ${t}: y = ${h.y}`).toBeLessThanOrEqual(h.error.position);
+      expect(h.error.position, `t = ${t}`).toBeLessThanOrEqual(tightError(h));
+    }
+  });
+
+  it("x'' = 0 from x = 0 at speed 1: x = c at t = c, a solved time that still carries its ±", () => {
+    const uniform = compileSystem({ f: "y", g: "0" });
+    for (const c of [0.5, 1, 2, 3, 7.25, 12, -4]) {
+      const r = querySolution(uniform, { x: 0, y: 1 }, { kind: "x", value: c }, { tSpan: 20, stopBox: STOP });
+      expect(r.hits, `x = ${c}`).toHaveLength(1);
+      const [h] = r.hits;
+      expect(Math.abs(h.t - c), `x = ${c}`).toBeLessThanOrEqual(timeUncertainty(h));
+      expect(timeUncertainty(h), `x = ${c}`).toBeGreaterThan(0);
+      expect(timeUncertainty(h), `x = ${c}`).toBeLessThanOrEqual(tightError(h));
+    }
+  });
+});
+
+describe("querySolution: a target next to a stored point ([core-fix] 3)", () => {
+  it("dy/dt = 0.3y, y(0) = 1 at values 1e-9 to 1e-6 away from the stored ones: t = ln(y)/0.3, without the whole step as its ±", () => {
+    // The stored value and the one found by integrating that step again differ by about 1e-7. A target
+    // between the two is at the stored time to that gap over the rate, not to the length of the step.
+    const growth = compileSystem({ f: "1", g: "0.3*y", variables: "ty" });
+    const ask = (kind: "x" | "y", value: number) => querySolution(growth, { x: 0, y: 1 }, { kind, value }, { tSpan: 12, stopBox: WIDE });
+    for (const { y } of ask("x", 11).forward.points.slice(1, -1)) {
+      for (const e of [1e-9, 1e-8, 3e-8, 1e-7, 3e-7, 1e-6, -1e-9, -1e-8, -3e-8, -1e-7, -3e-7, -1e-6]) {
+        const value = y * (1 + e);
+        const { hits } = ask("y", value);
+        expect(hits, `y = ${value}`).toHaveLength(1);
+        expect(Math.abs(hits[0].x - Math.log(value) / 0.3), `y = ${value}`).toBeLessThanOrEqual(hits[0].error.position);
+        expect(hits[0].error.position, `y = ${value}`).toBeLessThanOrEqual(1.1 * tightError(hits[0]));
+      }
+    }
+  });
+});
+
+describe("querySolution: a short re-integration is not an arrival at an equilibrium ([core-fix] 4)", () => {
+  // The equilibrium rule compares the speed with the problem's size PER UNIT OF THE RUN'S OWN SPAN. A
+  // re-integration over a fraction of a step has a tiny span, so a solution that was still moving
+  // "stood still" there, and the search went on from the wrong point.
+  const damped = compileSystem({ f: "y", g: "-0.3*y - x" });
+  const w = Math.sqrt(1 - 0.15 ** 2);
+
+  it("x'' + 0.3x' + x = 0, x(0) = 1, x'(0) = 0: every zero up to t = 100", () => {
+    // x = e^(-0.15t) (cos wt + (0.15/w) sin wt), zero where tan wt = -w/0.15: wt = pi/2 + atan(0.15/w) + k pi.
+    const zeros = Array.from({ length: 31 }, (_, k) => (Math.PI / 2 + Math.atan(0.15 / w) + k * Math.PI) / w);
+    expect(zeros[30]).toBeLessThan(100);
+    const r = querySolution(damped, { x: 1, y: 0 }, { kind: "x", value: 0 }, { tSpan: 100, stopBox: STOP });
+    const hits = r.hits.filter((h) => h.t > 0);
+    expect(hits).toHaveLength(31);
+    hits.forEach((h, k) => {
+      expect(Math.abs(h.t - zeros[k]), `zero ${k} at ${h.t}, expected ${zeros[k]} ± ${timeUncertainty(h)}`).toBeLessThanOrEqual(timeUncertainty(h));
+      expect(Math.abs(h.t - zeros[k]), `zero ${k} at ${h.t}, expected ${zeros[k]}`).toBeLessThan(0.01);
+    });
+  });
+
+  it("a time the solution was followed to is reached: x(116) of the same solution", () => {
+    // With a box 400 wide the direction itself (span 200) stops at speed 1e-8 x 400/200 = 2e-8, after
+    // t = 116, where the amplitude is e^-17.4 = 2.8e-8. The run to t = 116 used 1e-8 x 400/116 = 3.4e-8.
+    const box: Box = { x: { min: -200, max: 200 }, y: { min: -200, max: 200 } };
+    const r = querySolution(damped, { x: 1, y: 0 }, { kind: "time", value: 116 }, { tSpan: 200, stopBox: box });
+    expect(r.forward.status).toBe("reached_equilibrium");
+    expect(r.forward.tEnd).toBeGreaterThan(116);
+    expect(r.note).toBe("ok");
+    const x = Math.exp(-0.15 * 116) * (Math.cos(w * 116) + (0.15 / w) * Math.sin(w * 116));
+    expect(Math.abs(r.hits[0].x - x)).toBeLessThanOrEqual(r.hits[0].error.position);
+  });
+});
+
+describe("querySolution: a solution never reaches a constant solution it approaches ([core-fix] 5)", () => {
+  // Two solutions never meet (uniqueness). Near a constant solution the numerical one ends up within a
+  // few roundings of it, on either side or exactly on it, and those roundings were listed as crossings.
+  it("cooling to 20, growth to 10, a mixture filling to 1: the limit is not reached, for any span", () => {
+    for (const tSpan of [20, 50, 100, 400]) {
+      // y = 20 + 70 e^(-2t), y = 10/(1 + 9 e^(-2t)), y = 1 - e^(-5t), 0.98 from v = 0.98 (1 - e^(-10t)).
+      expect(firstOrder("-2*(y - 20)", 90, 20, tSpan).note, `cooling, span ${tSpan}`).toBe("not_reached_in_span");
+      expect(firstOrder("2*y*(1 - y/10)", 1, 10, tSpan).note, `logistic, span ${tSpan}`).toBe("not_reached_in_span");
+      expect(firstOrder("-5*(y - 1)", 0, 1, tSpan).note, `mixture, span ${tSpan}`).toBe("not_reached_in_span");
+      expect(firstOrder("9.8 - 10*y", 0, 0.98, tSpan).note, `falling with drag, span ${tSpan}`).toBe("not_reached_in_span");
+    }
+  });
+
+  it("a limit that is no round number (pi for dy/dt = sin y, sqrt 2 for 2 - y²), a limit of 0, and a decay that underflows", () => {
+    expect(firstOrder("sin(y)", 1, Math.PI, 100).note).toBe("not_reached_in_span");
+    expect(firstOrder("2 - y^2", 0, Math.SQRT2, 100).note).toBe("not_reached_in_span");
+    // dy/dt = 1 - e^y from 1: e^(-y) = 1 - (1 - 1/e) e^(-t), so y > 0 for every t.
+    expect(firstOrder("1 - exp(y)", 1, 0, 100).note).toBe("not_reached_in_span");
+    // 5 e^(-2t) is below the smallest double from t = 373 on, and still not 0.
+    expect(firstOrder("-2*y", 5, 0, 400).note).toBe("not_reached_in_span");
+  });
+
+  it("a limit far inside a wide box: logistic growth to 10 with y = 0, another constant solution, on the way out", () => {
+    const wide: Box = { x: { min: -2000, max: 2000 }, y: { min: -2000, max: 2000 } };
+    for (const tSpan of [20, 100, 1000]) {
+      const r = querySolution(compileSystem({ f: "1", g: "2*y*(1 - y/10)", variables: "ty" }), { x: 0, y: 1 }, { kind: "y", value: 10 }, { tSpan, stopBox: wide });
+      expect(r.note, `span ${tSpan}`).toBe("not_reached_in_span");
+    }
+  });
+
+  it("a limit under a force that dies out: (1 - e^-t)(1 - e^-2t) is below 1 and still rising at every t > 0", () => {
+    // x'' + 3x' + 2x = 2 + 2e^(-3t) from rest. With a = e^-t: x = (1 - a)(1 - a²) and x' = a(1 - a)(1 + 3a), so
+    // x' = 0 at the start alone, and x = 1 where a² - a - 1 = 0: a = (1 + sqrt 5)/2, before the start.
+    const forced = compileSystem({ f: "y", g: "2 + 2*exp(-3*t) - 3*y - 2*x" });
+    for (const tSpan of [5, 20, 50, 100, 300, 1000]) {
+      const ask = (kind: "x" | "y", value: number) => querySolution(forced, { x: 0, y: 0 }, { kind, value }, { tSpan, stopBox: STOP });
+      expectTimes(ask("x", 1).hits, [-Math.log((1 + Math.sqrt(5)) / 2)], 1e-3);
+      expect(ask("y", 0).note, `x' = 0, span ${tSpan}`).toBe("target_is_start");
+    }
+  });
+
+  it("the same with one order less: dy/dt = 1 - y + e^-t from 2 is 1 + (1 + t)e^-t, which passes 1 at t = -1 only", () => {
+    for (const tSpan of [20, 50, 100, 300, 1000]) expectTimes(firstOrder("1 - y + exp(-t)", 2, 1, tSpan).hits, [-1], 1e-3, true);
+  });
+
+  it("a constant push switched on at t = 1: x'' + 7x' + 12x = 12 from rest is 1 - 4e^(-3(t-1)) + 3e^(-4(t-1)), below 1", () => {
+    const on = compileSystem({ f: "y", g: "(t < 1 ? 0 : 12) - 7*y - 12*x" });
+    for (const tSpan of [20, 50, 100, 500]) {
+      const r = querySolution(on, { x: 0, y: 0 }, { kind: "x", value: 1 }, { tSpan, stopBox: STOP });
+      expect(r.note, `span ${tSpan}`).toBe("not_reached_in_span");
+    }
+    // Switched off at t = 1 instead, x decays to 0 from above, down to where doubles end (t = 250).
+    const off = compileSystem({ f: "y", g: "(t < 1 ? 12 : 0) - 7*y - 12*x" });
+    const r = querySolution(off, { x: 0, y: 0 }, { kind: "x", value: 0 }, { tSpan: 500, stopBox: STOP });
+    expect(r.note).toBe("target_is_start");
+  });
+
+  it("a small but lasting swing around the value is no rest: x'' + x = 1e-9 sin 2t crosses 0 at every multiple of pi", () => {
+    // From x = 0, x' = 1e-9: x = 1e-9 (5 sin t - sin 2t)/3 = 1e-9 sin t (5 - 2 cos t)/3.
+    const small = compileSystem({ f: "y", g: "1e-9*sin(2*t) - x" });
+    const r = querySolution(small, { x: 0, y: 1e-9 }, { kind: "x", value: 0 }, { tSpan: 10, stopBox: STOP });
+    expect(r.hits).toHaveLength(7);
+    r.hits.forEach((h, k) => expect(Math.abs(h.t - (k - 3) * Math.PI), `zero ${k}`).toBeLessThanOrEqual(timeUncertainty(h)));
+  });
+
+  it("a planar system: x' = 1 - x with a clock in y' runs to x = 1 and never gets there", () => {
+    const r = querySolution(compileSystem({ f: "1 - x", g: "cos(t)" }), { x: 0, y: 0 }, { kind: "x", value: 1 }, { tSpan: 100, stopBox: STOP });
+    expect(r.note).toBe("not_reached_in_span");
+  });
+
+  it("starting on the constant solution: the start is the whole answer", () => {
+    for (const [g, c] of [["-2*(y - 20)", 20], ["sin(y)", 0], ["2*y*(1 - y/10)", 10]] as const) {
+      const r = firstOrder(g, c, c, 50);
+      expect(r.note, g).toBe("target_is_start");
+      expect(r.hits, g).toHaveLength(1);
+    }
+  });
+
+  it("values next to the limit are reached when the formula says so: y = 20 + d at t = ln(70/d)/2", () => {
+    for (const d of [1, 1e-2, 1e-3, 1e-4]) {
+      const r = firstOrder("-2*(y - 20)", 90, 20 + d);
+      expect(r.hits, `d = ${d}`).toHaveLength(1);
+      expect(Math.abs(r.hits[0].x - Math.log(70 / d) / 2), `d = ${d}`).toBeLessThan(0.01);
+      expect(firstOrder("-2*(y - 20)", 90, 20 - d).note, `d = -${d}`).toBe("not_reached_in_span");
+    }
+  });
+
+  it("what does reach the value is still reported: a pass at rate 0, an arrival in finite time, a limit that is switched off", () => {
+    // dy/dt = 3t², y(0) = -1: y = t³ - 1 passes 0 at t = 1; from y(0) = 0 at t = 0 it is y = t³, at rate 0.
+    expect(firstOrder("3*t^2", -1, 0).hits).toHaveLength(1);
+    const cube = querySolution(compileSystem({ f: "1", g: "3*t^2", variables: "ty" }), { x: -1, y: -1 }, { kind: "y", value: 0 }, { tSpan: 20, stopBox: WIDE });
+    expect(cube.hits).toHaveLength(1);
+    expect(Math.abs(cube.hits[0].x)).toBeLessThan(1e-3);
+    // dy/dt = -2 sqrt(|y|), y(0) = 1: y = (1 - t)² is 0 at t = 1. y = 0 is a constant solution, but the
+    // field is not Lipschitz there, and the solution does arrive.
+    const tank = firstOrder("-2*sqrt(abs(y))", 1, 0);
+    expect(tank.hits).toHaveLength(1);
+    expect(Math.abs(tank.hits[0].x - 1)).toBeLessThan(1e-3);
+    // Arrivals after which the solution stays there are listed once: y^(2/3) = 1 - 2t is 0 at t = 1/2, and
+    // sin t is 1 at pi/2, where sqrt(1 - y²) stops being defined.
+    for (const tSpan of [5, 20, 100]) {
+      expectTimes(firstOrder("-3*sign(y)*abs(y)^(1/3)", 1, 0, tSpan).hits, [0.5], 1e-3, true);
+      expectTimes(firstOrder("sqrt(1 - y^2)", 0, 1, tSpan).hits, [Math.PI / 2], 1e-3, true);
+    }
+    // The surroundings drop from 20 to 5 at t = 30: y = 20 + 70 e^(-2t) is above 20 until then and passes
+    // it right after (within 70 e^-60 / 30 of 30).
+    const switched = firstOrder("t < 30 ? -2*(y - 20) : -2*(y - 5)", 90, 20, 50);
+    expect(switched.hits).toHaveLength(1);
+    expect(Math.abs(switched.hits[0].x - 30)).toBeLessThanOrEqual(switched.hits[0].error.position);
+    expect(Math.abs(switched.hits[0].x - 30)).toBeLessThan(0.01);
+  });
+});
+
+describe("querySolution: the coordinate turns around inside one step ([core-fix] 6)", () => {
+  // A step ends on both sides of the value's two crossings: no sign change between the stored points.
+  // Where the solution is nearly a polynomial a step is up to a quarter of the span.
+  const ball = compileSystem({ f: "y", g: "-9.8" });
+  const SKY: Box = { x: { min: -200, max: 200 }, y: { min: -200, max: 200 } };
+  const thrown = (v0: number, height: number, tSpan = 20) => querySolution(ball, { x: 0, y: v0 }, { kind: "x", value: height }, { tSpan, stopBox: SKY });
+
+  it("a ball thrown up at 10 m/s passes every height up to 100/19.6 = 5.102 m twice, at t = (10 ± sqrt(100 - 19.6h))/9.8", () => {
+    for (let k = 1; k <= 102; k++) {
+      const height = k / 20;
+      const s = Math.sqrt(100 - 19.6 * height);
+      const r = thrown(10, height);
+      expect(r.note, `h = ${height}`).toBe("ok");
+      expectTimes(r.hits, [(10 - s) / 9.8, (10 + s) / 9.8], 0.01);
+      r.hits.forEach((h, i) => expect(Math.abs(h.y - (i === 0 ? s : -s)), `h = ${height}: speed ${h.y}`).toBeLessThanOrEqual(h.error.position));
+    }
+  });
+
+  it("the top itself is reached once: 4.9 m at t = 1 for 9.8 m/s; a height above it never", () => {
+    // Any span that contains the top (and the steps it leads to) gives the same answer, also one that ends there.
+    for (const tSpan of [1, 1.01, 1.5, 2, 5, 7, 20, 50, 100]) {
+      const r = thrown(9.8, 4.9, tSpan);
+      expect(r.note, `span ${tSpan}`).toBe("ok");
+      expectTimes(r.hits, [1], 0.01);
+      expect(Math.abs(r.hits[0].x - 4.9)).toBeLessThanOrEqual(r.hits[0].error.position);
+      expect(Math.abs(r.hits[0].y)).toBeLessThanOrEqual(r.hits[0].error.position);
+      for (const above of [4.901, 4.95, 5]) expect(thrown(9.8, above, tSpan).note, `${above} m, span ${tSpan}`).toBe("not_reached_in_span");
+    }
+  });
+
+  it("back at the start within the first step: 0.1 m/s up, down again at t = 0.2/9.8, the top v0²/19.6 at t = v0/9.8 once", () => {
+    const r = thrown(0.1, 0);
+    expectTimes(r.hits, [0, 0.2 / 9.8], 0.01);
+    for (const v0 of [0.01, 0.1, 0.2]) expectTimes(thrown(v0, (v0 * v0) / 19.6).hits, [v0 / 9.8], 0.01);
+  });
+
+  it("x'' = -k x from rest at 1 is back at 1 after every turn and at -1 half a turn later, as long as it is followed", () => {
+    for (const [k, tSpan] of [[1, 20], [1, 100], [4, 50], [25, 20]]) {
+      const turn = (2 * Math.PI) / Math.sqrt(k);
+      const spring = compileSystem({ f: "y", g: `-${k}*x` });
+      const ask = (value: number) => querySolution(spring, { x: 1, y: 0 }, { kind: "x", value }, { tSpan, stopBox: STOP });
+      const times = (shift: number) => Array.from({ length: 2001 }, (_, i) => (i - 1000 + shift) * turn).filter((t) => Math.abs(t) <= tSpan);
+      expectTimes(ask(1).hits, times(0), 0.05);
+      expectTimes(ask(-1).hits, times(0.5), 0.05);
+      expect(ask(1).note).toBe("possibly_more_beyond_span");
+      for (const value of [1.0005, -1.0005, 1.1]) expect(ask(value).note, `k = ${k}, x = ${value}`).toBe("not_reached_in_span");
+    }
+  });
+
+  it("a push from rest: x'' = 1 - x from (0, 0) is x = 1 - cos t, back at 0 after every turn, at 2 halfway", () => {
+    const pushed = compileSystem({ f: "y", g: "1 - x" });
+    const ask = (value: number) => querySolution(pushed, { x: 0, y: 0 }, { kind: "x", value }, { tSpan: 20, stopBox: STOP });
+    expectTimes(ask(0).hits, [-3, -2, -1, 0, 1, 2, 3].map((n) => 2 * Math.PI * n), 0.05);
+    expectTimes(ask(2).hits, [-5, -3, -1, 1, 3, 5].map((n) => Math.PI * n), 0.05);
+    expect(ask(-0.001).note).toBe("not_reached_in_span");
+    expect(ask(2.001).note).toBe("not_reached_in_span");
+  });
+
+  it("dy/dt = cos t from 0 is sin t: 1 at pi/2 + 2 pi n; dy/dt = sin t from 0 is 1 - cos t: 0 at 2 pi n", () => {
+    expectTimes(firstOrder("cos(t)", 0, 1).hits, [-3, -2, -1, 0, 1, 2].map((n) => Math.PI / 2 + 2 * Math.PI * n), 0.05, true);
+    expectTimes(firstOrder("sin(t)", 0, 0).hits, [-3, -2, -1, 0, 1, 2, 3].map((n) => 2 * Math.PI * n), 0.05, true);
+    expect(firstOrder("cos(t)", 0, 1.001).note).toBe("not_reached_in_span");
+  });
+
+  it("two turning points in one step: dy/dt = t² - 5t + 6 from 0 is 4.6 three times", () => {
+    // t³/3 - 5t²/2 + 6t = 4.6; with t = 5/2 + u: 4u³ - 3u = 1/5, so u = cos((acos(1/5) + 2 pi n)/3).
+    const times = [0, 1, 2].map((n) => 2.5 + Math.cos((Math.acos(0.2) + 2 * Math.PI * n) / 3)).sort((a, b) => a - b);
+    for (const tSpan of [20, 10, 50]) expectTimes(firstOrder("t^2 - 5*t + 6", 0, 4.6, tSpan).hits, times, 0.01, true);
+  });
+
+  it("three turning points: dy/dt = (t - 1)(t - 2)(t - 3) from 9/4 is ((t - 1)(t - 3))²/4", () => {
+    const ask = (value: number) => firstOrder("(t - 1)*(t - 2)*(t - 3)", 9 / 4, value);
+    // ((t - 2)² - 1)² = 4c: (t - 2)² = 1 ± 2 sqrt(c).
+    const four = [1, -1].flatMap((s) => [1, -1].map((u) => 2 + s * Math.sqrt(1 + u * 2 * Math.sqrt(0.1)))).sort((a, b) => a - b);
+    expectTimes(ask(0.1).hits, four, 0.01, true);
+    // It touches 0 at t = 1 and t = 3, and 1/4 at t = 2 between two crossings.
+    expectTimes(ask(0).hits, [1, 3], 0.05, true);
+    expectTimes(ask(0.25).hits, [2 - Math.SQRT2, 2, 2 + Math.SQRT2], 0.05, true);
+    expect(ask(-0.001).note).toBe("not_reached_in_span");
+  });
+
+  it("steps far shorter than the turn: x = sin t next to a component that decays 300 times faster", () => {
+    const r = querySolution(compileSystem({ f: "cos(t)", g: "-300*(y - x)" }), { x: 0, y: 0 }, { kind: "x", value: 1 }, { tSpan: 10, stopBox: STOP });
+    expectTimes(r.hits.filter((h) => h.t > 0), [Math.PI / 2, (5 * Math.PI) / 2], 0.05);
+  });
+
+  it("t itself can turn on a differential form: t dt + y dy = 0 from (0, 1) is the unit circle, t = 1 only at (1, 0)", () => {
+    const circle = compileSystem({ f: "y", g: "-(t)", variables: "ty" });
+    const r = querySolution(circle, { x: 0, y: 1 }, { kind: "x", value: 1 }, { tSpan: 3, stopBox: STOP });
+    expect(r.hits).toHaveLength(1);
+    expect(Math.abs(r.hits[0].x - 1)).toBeLessThanOrEqual(r.hits[0].error.position);
+    expect(Math.abs(r.hits[0].y)).toBeLessThanOrEqual(r.hits[0].error.position);
+    expect(r.hits[0].error.position).toBeLessThan(0.05);
   });
 });

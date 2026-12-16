@@ -1634,6 +1634,46 @@ describe("query_solution (round N)", () => {
   });
 });
 
+describe("query_solution: crossings inside a step, limits, the ± ([core-fix])", () => {
+  // Its own client, so that these calls do not use up the default limiter's minute for the tests below.
+  let own: Client;
+  beforeAll(async () => {
+    own = await connect({ limiter: new SlidingWindowLimiter(10_000, 60_000) });
+  });
+
+  it("[core-fix] a height passed going up and coming down is passed twice: x'' = -9.8 from 0 at 10 is at 5 at t = (10 ± sqrt 2)/9.8", async () => {
+    for (const locale of ["en", "zh"] as const) {
+      const r = await call("query_solution", { mode: "second", equation: "x'' = -9.8", x0: 0, xp0: 10, target: { kind: "x", value: 5 }, locale }, own);
+      expect(r.isError).toBeFalsy();
+      expect(r.scene.query!.note).toBe("ok");
+      const times = [(10 - Math.SQRT2) / 9.8, (10 + Math.SQRT2) / 9.8];
+      expect(r.scene.query!.hits).toHaveLength(2);
+      r.scene.query!.hits.forEach((hit, i) => expect(Math.abs(hit.t - times[i])).toBeLessThan(1e-4));
+      expect(r.text).toMatch(/t = 0\.8761/);
+      expect(r.text).toMatch(/t = 1\.1647/);
+      expect(r.text).not.toContain(labels(locale).tool.queryNotReached);
+    }
+  });
+
+  it("[core-fix] a limit is approached and not reached: dy/dt = -2(y - 20) from 90 at y = 20", async () => {
+    for (const locale of ["en", "zh"] as const) {
+      const r = await call("query_solution", { mode: "first", expr: "-2*(y - 20)", t0: 0, y0: 90, yMin: 0, yMax: 100, target: { kind: "y", value: 20 }, locale }, own);
+      expect(r.isError).toBeFalsy();
+      expect(r.scene.query!.note).toBe("not_reached_in_span");
+      expect(r.scene.query!.hits).toEqual([]);
+      expect(r.text).toContain(labels(locale).tool.queryNotReached);
+    }
+  });
+
+  it("[core-fix] the ± is the integration's, not a whole step's: y(2) = 20 + 70 e^-0.2 = 77.3112 for dy/dt = -0.1(y - 20)", async () => {
+    const r = await call("query_solution", { mode: "first", expr: "-0.1*(y - 20)", t0: 0, y0: 90, yMin: 0, yMax: 100, target: { kind: "t", value: 2 } }, own);
+    const [hit] = r.scene.query!.hits;
+    expect(Math.abs(hit.y - (20 + 70 * Math.exp(-0.2)))).toBeLessThanOrEqual(hit.error.position);
+    expect(hit.error.position).toBeLessThan(1e-3); // it was 12.7
+    expect(r.text).toMatch(/\nt = 2, y = 77\.311[0-9]* \(±[0-9.]+e-4\)/);
+  });
+});
+
 describe("trace_trajectory over a non-autonomous system (round N.3 b)", () => {
   it("x' = 0, y' = cos(t) completes at its turning point and continues beyond it", async () => {
     for (const locale of ["en", "zh"] as const) {

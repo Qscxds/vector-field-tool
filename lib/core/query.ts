@@ -8,7 +8,8 @@
  * leaves the box ends where the SOLUTION meets the border: the integrator cuts that step where its
  * CHORD meets it, near the solution but not on it (e^(t/20) at t = 60 read 20.2144 for 20.0855), so
  * the exit is solved here as a crossing (below) between the last state inside and the accepted state
- * outside. On that step alone the stop rules are off. Then:
+ * outside. Every later re-integration runs without stop rules: how far the solution goes is decided
+ * once, by its direction. Then:
  *
  * - kind "time": the target time t* is ABSOLUTE (the start is at t0, default 0; for an autonomous
  *   system only t* - t0 matters, so the caller may pass t0 = 0 and a relative t*). t* is reachable
@@ -27,10 +28,13 @@
  *   integrator accepted, to the trial time; the polyline is never interpolated linearly between
  *   stored points (the true curve between two accepted points is not a segment). The search
  *   stops when the time bracket is below the time resolution max(1e-12 |t|, 1e-14 tSpan) or after
- *   MAX_BRACKET_ITERATIONS evaluations; the hit's time error is the final bracket width. The
- *   hit's POSITION is then one re-integration from the start to the converged time (round R: the
- *   bracket decides when, the run from the start decides where, as for a time target). Both
- *   directions are searched and the hits are sorted by t.
+ *   MAX_BRACKET_ITERATIONS evaluations; the hit's time error is the final bracket width, and that
+ *   resolution when a trial lands exactly on the value. Integrating the step again may end a hair
+ *   away from its stored end: for a value between the two the stored time is the crossing, and its
+ *   error the time the coordinate takes from the one to the other. The hit's POSITION is then one
+ *   re-integration from the start to the converged time (round R: the bracket decides when, the run
+ *   from the start decides where, as for a time target). Both directions are searched and the hits
+ *   are sorted by t.
  *   A target exactly at the end of the span, or on the border, is no sign change. The end of a
  *   direction is a hit when the coordinate is on the value within the same time resolution (then
  *   the hit's time error), the gap being measured in TIME by the coordinate's own rate: a solution
@@ -38,14 +42,39 @@
  *   t on a first-order picture is the coordinate x with x' = 1, stored as a sum over the steps:
  *   it may end at 19.999999999999996 for 20, so it is read off the elapsed time as well.
  *
+ *   The coordinate can also pass the value and come back WITHIN one step: a ball thrown up is a
+ *   polynomial in t, followed in steps of a quarter of the span, and from the stored points alone it
+ *   never was at half its height. So the turning points of the coordinate inside a step
+ *   (lib/core/turning-points: where its rate changes sign) are states like the stored ones, integrated
+ *   from the step's start, and a turning point beyond the value makes two brackets out of none. At a
+ *   turning point the solution may just touch the value, and then the numerical one passes it twice or
+ *   not at all, whichever its error decides. That error is MEASURED there, by a run from the start with
+ *   tolerances REFINEMENT times smaller: the coordinate turns ON the value when the finer run is within
+ *   the gap between the two runs (plus TOLERANCE_SAFETY times the finer tolerance) of it. That is one
+ *   hit, in place of the crossings next to it, if the solution is off the value on the same side before
+ *   and after. Its time error is how long the coordinate stays within that distance, sqrt(2 distance /
+ *   |acceleration|), plus the gap between the turning times of the two runs; a crossing that has a
+ *   turning point at one end of its bracket gets the same.
+ *
+ *   A solution that APPROACHES the value does not reach it, but the numerical one ends up on both sides of
+ *   it and exactly on it, by rounding. Two solutions never meet (uniqueness), so where coordinate = value
+ *   is itself a solution, a solution from elsewhere stays on its side for good, unless the field is not
+ *   Lipschitz there (lib/core/uniqueness): then it can arrive in finite time, which is one hit, and what
+ *   the numerical solution does on the value afterwards is none. Under a force that dies out the limit is
+ *   no solution (x'' + 3x' + 2x = 2 + 2e^(-3t) runs to x = 1). There a solution that comes within the
+ *   integrator's own noise of the value and stays there until the direction ends has not been
+ *   shown to pass it, and nothing is reported; one that leaves again on the other side has passed it once.
+ *
  * Error estimates (estimates, not bounds: a global error of an adaptive integrator cannot be
  * bounded from local tolerances alone). The integrator accepts a step when its embedded error
  * estimate is at most sc = atol + rtol |p| per component (RMS), so one accepted step is off by
  * about sc; over N steps errors add with random signs (sqrt(N) growth) and can be amplified by an
  * unstable flow. TOLERANCE_SAFETY = 10 covers sqrt(N) up to N = 100 steps with no amplification;
  * a query through a strongly expanding region can exceed it, which is why the number is called
- * an estimate everywhere it is shown. A coordinate hit adds |dp/dt| x (time error): the position
- * moves that far while the crossing time is uncertain.
+ * an estimate everywhere it is shown. (Where it decides something, at a turning point, the error is
+ * measured instead: a swing loses about 4e-7 of its amplitude per half turn, always in the same direction.)
+ * A coordinate hit adds |dp/dt| x (time error): the position moves that far while the crossing time is
+ * uncertain.
  *
  * The note is ALWAYS set (a key, not a sentence; the shells word it):
  * - "ok": at least one hit and nothing else to say;
@@ -57,9 +86,12 @@
  * - "possibly_more_beyond_span": a direction that COMPLETED its span produced 3 or more crossings
  *   (periodic-looking): later crossings may exist beyond the span.
  */
+import { ROUNDING_FLOOR_FACTOR } from "./equilibria";
 import { integrateAdaptive, type IntegrationStatus, type Trajectory } from "./integrate";
 import { mentionsSymbol, MODE_VARIABLES, type CompiledSystem } from "./parse";
+import { dwellTime, largestMove, rateOverStep, turningShift, turningTimes, type StepRate } from "./turning-points";
 import type { Box, Vec2 } from "./types";
+import { LIPSCHITZ_FIRST_FRACTION, lipschitzProbe } from "./uniqueness";
 
 export type QueryKind = "time" | "x" | "y";
 export type QueryTarget = { kind: QueryKind; value: number };
@@ -134,6 +166,16 @@ export const TOLERANCE_SAFETY = 10;
 export const MAX_BRACKET_ITERATIONS = 60;
 /** Crossings in one completed direction from which later crossings beyond the span are expected. */
 export const PERIODIC_HITS = 3;
+/** The finer run that measures the error at a turning point has tolerances this many times smaller. */
+export const REFINEMENT = 100;
+/** The two runs must agree on the coordinate to this fraction of its size for a turning point to count as being on the value. */
+const WELL_KNOWN = 1e-3;
+/** A solution within the tolerance of the value for more stored points than this, on one side, rests there: a step never exceeds the local time constant. */
+export const TURN_STEPS = 4;
+/** A distance of at most this fraction of the size of what it is the difference of is noise: 1e-4 of the integrator's relative tolerance. */
+const STANDSTILL = 1e-10;
+/** A solution rests on the value only if it has been at least this many times as far from it as it is now. */
+const APPROACH = 1000;
 /** Initial step of the adaptive integrator (the shells' value). */
 const INITIAL_STEP = 0.05;
 const EPS = Number.EPSILON;
@@ -152,20 +194,35 @@ function legOf(tr: Trajectory): QueryLeg {
   return { status: tr.status, tEnd: tr.times[n - 1], end: tr.points[n - 1], steps: tr.steps, points: tr.points, times: tr.times };
 }
 
+/** A state of the numerical solution and its time. */
+type State = { t: number; p: Vec2 };
+const stateOf = (tr: Trajectory, i: number): State => ({ t: tr.times[i], p: tr.points[i] });
+
+/** One direction of the solution, for the whole span, under the query's stop rules. */
+function follow(sys: CompiledSystem, start: Vec2, direction: 1 | -1, o: Resolved): Trajectory {
+  return integrateAdaptive(sys, start, o.tSpan, { direction, box: o.stopBox, t0: o.t0, h: INITIAL_STEP, rtol: o.rtol, atol: o.atol, checkpoint: o.checkpoint });
+}
+
 /**
- * Integrates from `from` (at time `tFrom`) in `direction` for `span` under the query's stop rules; with
- * `acrossBorder` under none of them, for the step that left the box: its states lie on both sides.
+ * The solution at time `t`, integrated again from a state it passed through; null when that fails. No
+ * stop rule applies here: how far the solution goes was decided by `follow`, and the equilibrium rule
+ * measures a standstill against the run's own span, so that over a fraction of a step a solution still
+ * on its way counted as having arrived (x'' + 0.3x' + x = 0 "stood still" 0.4 before a zero of x).
  */
-function run(sys: CompiledSystem, from: Vec2, tFrom: number, direction: 1 | -1, span: number, o: Resolved, acrossBorder = false): Trajectory {
-  return integrateAdaptive(sys, from, span, {
+function revisit(sys: CompiledSystem, from: State, t: number, direction: 1 | -1, o: Resolved): Vec2 | null {
+  const span = Math.abs(t - from.t);
+  if (span === 0) return from.p;
+  const tr = integrateAdaptive(sys, from.p, span, {
     direction,
-    ...(acrossBorder ? { equilibriumTol: 0, maxPosition: Number.MAX_VALUE } : { box: o.stopBox }),
-    t0: tFrom,
+    equilibriumTol: 0,
+    maxPosition: Number.MAX_VALUE,
+    t0: from.t,
     h: INITIAL_STEP,
     rtol: o.rtol,
     atol: o.atol,
     checkpoint: o.checkpoint,
   });
+  return tr.status === "completed" ? tr.points[tr.points.length - 1] : null;
 }
 
 /** How finely a time near the given ones is resolved: where the bracket search stops, and how well the end of a direction is known. */
@@ -189,35 +246,30 @@ function hitAt(sys: CompiledSystem, t: number, p: Vec2, tError: number, o: Resol
   return { t, x: p.x, y: p.y, error: { t: tError, position: positionTolerance(p, o) + speed * tError }, speed };
 }
 
-/** A state of the numerical solution and its time. */
-type State = { t: number; p: Vec2 };
-const stateOf = (tr: Trajectory, i: number): State => ({ t: tr.times[i], p: tr.points[i] });
-
 /**
  * Where a coordinate passes `value` between the accepted state `left` and a later one (header: Brent in
  * time, every evaluation a re-integration from `left`), with the width of the final bracket and whether
  * the search ran at all.
  */
-function crossing(sys: CompiledSystem, left: State, right: State, direction: 1 | -1, coord: (p: Vec2) => number, value: number, o: Resolved, acrossBorder: boolean): State & { bracket: number; searched: boolean } {
+function crossing(sys: CompiledSystem, left: State, right: State, direction: 1 | -1, coord: (p: Vec2) => number, value: number, o: Resolved): State & { bracket: number; searched: boolean } {
   const { t: tLeft, p: pLeft } = left;
   const tRight = right.t;
   const tol = timeResolution(o, tLeft, tRight);
   // phi(tau): the coordinate difference of the re-integrated solution at tau, with the point; null
   // when the re-integration did not reach tau (it should: the base run passed through here).
   const phi = (tau: number): { f: number; p: Vec2 } | null => {
-    const span = Math.abs(tau - tLeft);
-    if (span === 0) return { f: coord(pLeft) - value, p: pLeft };
-    const t2 = run(sys, pLeft, tLeft, direction, span, o, acrossBorder);
-    if (t2.status !== "completed") return null;
-    const p = t2.points[t2.points.length - 1];
-    return { f: coord(p) - value, p };
+    const p = revisit(sys, left, tau, direction, o);
+    return p && { f: coord(p) - value, p };
   };
   let a = tLeft, fa = coord(pLeft) - value, pa = pLeft;
   const end = phi(tRight);
   if (end === null || (end.f < 0) === (fa < 0) || end.f === 0) {
     // Re-integrating to the stored right time did not bracket the crossing (or landed on it): the
-    // stored right point is the crossing within one step's discrepancy, said by the time error.
-    return { t: tRight, p: end?.p ?? right.p, bracket: end?.f === 0 ? 0 : Math.abs(tRight - tLeft), searched: false };
+    // stored right point is the crossing within one step's discrepancy. The time error is the time the
+    // coordinate takes, at its own rate, over the gap between the two states; at most the whole step.
+    const gap = end ? Math.abs(coord(right.p) - coord(end.p)) / Math.abs(coord(sys.eval(right.p, tRight))) : Infinity;
+    const step = Math.abs(tRight - tLeft);
+    return { t: tRight, p: end?.p ?? right.p, bracket: gap < step ? Math.max(gap, Math.min(step, tol)) : step, searched: false };
   }
   let b = tRight, fb = end.f, pb = end.p;
   let c = a, fc = fa, pc = pa;
@@ -265,7 +317,9 @@ function crossing(sys: CompiledSystem, left: State, right: State, direction: 1 |
     }
     fb = next.f; pb = next.p;
   }
-  return { t: b, p: pb, bracket: Math.abs(c - b), searched: true };
+  // A trial exactly on the value ends the search at once, with whatever bracket is left (up to the whole
+  // step): the crossing is known to the search's own resolution then, not to that bracket.
+  return { t: b, p: pb, bracket: fb === 0 ? Math.min(Math.abs(c - b), tol) : Math.abs(c - b), searched: true };
 }
 
 /**
@@ -284,29 +338,12 @@ function withSolvedExit(sys: CompiledSystem, tr: Trajectory, direction: 1 | -1, 
     const { min, max } = o.stopBox[axis];
     if (outside.point[axis] >= min && outside.point[axis] <= max) continue;
     const border = outside.point[axis] < min ? min : max;
-    const { t, p } = crossing(sys, inside, { t: outside.time, p: outside.point }, direction, (q) => q[axis], border, o, true);
+    const { t, p } = crossing(sys, inside, { t: outside.time, p: outside.point }, direction, (q) => q[axis], border, o);
     const { error } = hitAt(sys, t, p, timeResolution(o, inside.t, t), o);
     if (t === inside.t || Math.abs(p[axis] - border) > error.position) return endingInside;
     if (!exit || direction * (t - exit.t) < 0) exit = { t, p: { ...p, [axis]: border } };
   }
   return exit ? { ...tr, points: [...endingInside.points, exit.p], times: [...endingInside.times, exit.t] } : endingInside;
-}
-
-/** Whether `t` lies on the step that left the stop box: after the last state inside, up to the solved exit. */
-const onExitStep = (tr: Trajectory, direction: 1 | -1, t: number): boolean => tr.outside !== undefined && direction * (t - tr.times[tr.times.length - 2]) > 0;
-
-/** The crossing inside one bracket [t_i, t_(i+1)] of a direction's polyline. */
-function bracketHit(sys: CompiledSystem, tr: Trajectory, i: number, direction: 1 | -1, coord: (p: Vec2) => number, value: number, o: Resolved): QueryHit {
-  const acrossBorder = onExitStep(tr, direction, tr.times[i + 1]);
-  const { t, p, bracket, searched } = crossing(sys, stateOf(tr, i), stateOf(tr, i + 1), direction, coord, value, o, acrossBorder);
-  if (!searched) return hitAt(sys, t, p, bracket, o);
-  // Round R: the REPORTED position is one re-integration from the trajectory's own start to the
-  // converged time (the same run a time target gets), not the state reached from the bracket's
-  // left point: the bracket search only decides WHEN; the final bracket width stays the time error.
-  const tStart = tr.times[0];
-  const fromStart = Math.abs(t - tStart) > 0 ? run(sys, tr.points[0], tStart, direction, Math.abs(t - tStart), o, acrossBorder) : null;
-  const at = fromStart && fromStart.status === "completed" ? fromStart.points[fromStart.points.length - 1] : p;
-  return hitAt(sys, t, at, bracket, o);
 }
 
 /**
@@ -315,11 +352,18 @@ function bracketHit(sys: CompiledSystem, tr: Trajectory, i: number, direction: 1
  */
 const hasKnownEnd = (tr: Trajectory): boolean => tr.status === "completed" || tr.status === "left_box";
 
+/** Whether the equation of one coordinate mentions one of these variables. */
+function mentions({ spec: { f, g, params, variables = "xy" } }: CompiledSystem, kind: "x" | "y", names: readonly string[]): boolean {
+  return names.some((name) => mentionsSymbol(kind === "x" ? f : g, name, params, { variables }));
+}
+
+/** Whether the coordinate runs at a constant rate: its equation mentions no variable (the t axis of dy/dt = g(t, y) is the kernel's x, with x' = 1). */
+const isClock = (sys: CompiledSystem, kind: "x" | "y"): boolean => !mentions(sys, kind, MODE_VARIABLES[sys.spec.variables ?? "xy"]);
+
 /**
  * The time resolution within which a direction ENDS on coordinate = value (header), or null when it does
- * not. The gap is measured in time, by the coordinate's own rate. A coordinate whose equation mentions
- * no variable is a clock (the t axis of dy/dt = g(t, y) is the kernel's x, with x' = 1): it is also read
- * off the elapsed time, free of the rounding that every step adds to the stored value.
+ * not. The gap is measured in time, by the coordinate's own rate. A clock is also read off the elapsed
+ * time, free of the rounding that every step adds to the stored value.
  */
 function endsOnTarget(sys: CompiledSystem, tr: Trajectory, kind: "x" | "y", value: number, o: Resolved): number | null {
   const last = tr.times.length - 1;
@@ -327,37 +371,205 @@ function endsOnTarget(sys: CompiledSystem, tr: Trajectory, kind: "x" | "y", valu
   const tStart = tr.times[0], tEnd = tr.times[last];
   const rate = sys.eval(tr.points[last], tEnd)[kind];
   if (!Number.isFinite(rate)) return null;
-  const { f, g, params, variables = "xy" } = sys.spec;
-  const steady = !MODE_VARIABLES[variables].some((name) => mentionsSymbol(kind === "x" ? f : g, name, params, { variables }));
   const from = tr.points[0][kind];
   let gap = Math.abs(tr.points[last][kind] - value);
   let resolution = timeResolution(o, tStart, tEnd);
-  if (steady && rate !== 0) {
+  if (rate !== 0 && isClock(sys, kind)) {
     gap = Math.min(gap, Math.abs(from + rate * (tEnd - tStart) - value));
     resolution = timeResolution(o, tStart, tEnd, from / rate, value / rate);
   }
   return Number.isFinite(resolution) && gap < Math.abs(rate) * resolution ? resolution : null;
 }
 
-/** Every crossing of coordinate = value along one direction's polyline; the start point only when `includeStart`. */
-function coordinateHits(sys: CompiledSystem, tr: Trajectory, direction: 1 | -1, kind: "x" | "y", value: number, o: Resolved, includeStart: boolean): QueryHit[] {
-  const coord = (p: Vec2) => (kind === "x" ? p.x : p.y);
-  const d = tr.points.map((p) => coord(p) - value);
-  const atEnd = endsOnTarget(sys, tr, kind, value, o);
-  const last = d.length - 1;
-  const stop = atEnd === null ? d.length : last;
-  const hits: QueryHit[] = [];
-  for (let i = 0; i < stop; i++) {
-    if (d[i] === 0) {
-      if (i > 0 || includeStart) hits.push(hitAt(sys, tr.times[i], tr.points[i], 0, o));
+/** Whether coordinate = value is a constant solution over one step: its rate on that line is 0 at both ends and between them, to the rounding of the expression and of the value itself. */
+function isConstant(sys: CompiledSystem, from: State, to: State, kind: "x" | "y", value: number): boolean {
+  const between: State = { t: (from.t + to.t) / 2, p: { x: (from.p.x + to.p.x) / 2, y: (from.p.y + to.p.y) / 2 } };
+  return [from, between, to].every(({ t, p }) => {
+    const rate = (at: number) => sys.eval({ ...p, [kind]: at }, t)[kind];
+    const ofExpression = sys.roundingBound?.({ ...p, [kind]: value }, t)[kind === "x" ? 0 : 1].error ?? 0;
+    // The neighbouring doubles of the value, where the field is defined (sqrt(1 - y^2) ends at y = 1).
+    const ofValue = Math.max(0, ...[1 + EPS, 1 - EPS].map((f) => Math.abs(rate(value * f) - rate(value))).filter(Number.isFinite));
+    return Math.abs(rate(value)) <= ROUNDING_FLOOR_FACTOR * (ofExpression + ofValue);
+  });
+}
+
+/**
+ * Whether a solution on one side of the constant solution coordinate = value can reach it: two solutions
+ * meet only where uniqueness fails (lib/core/uniqueness). The probe starts as far from the value as the
+ * solution has been (`far`), so that it meets no other constant solution on the way.
+ */
+function canReach(sys: CompiledSystem, { t, p }: State, kind: "x" | "y", value: number, side: number, far: number, o: Resolved): boolean {
+  const rate = (at: number) => sys.eval({ ...p, [kind]: at }, t)[kind];
+  const own = rate(value);
+  const { above, below } = lipschitzProbe((d) => rate(value + d) - own, far / LIPSCHITZ_FIRST_FRACTION, {
+    center: value,
+    magnitude: (d) => Math.abs(rate(value + d)) + Math.abs(own),
+    checkpoint: o.checkpoint,
+  }).sides;
+  const { verdict } = side > 0 ? above : below;
+  return verdict === "unbounded" || verdict === "borderline";
+}
+
+/** The sides of the value the stored points of a direction are on, and where the solution rests on it (`sidesOf`). */
+type Sides = { side: number[]; rests: (i: number) => boolean };
+
+/**
+ * The side of the value each stored point is on: the sign of coordinate - value, except where that sign is
+ * noise (header). There it stays the side the solution came from until the solution is clear of the value
+ * again. NaN: on the value since an earlier point, so that nothing new is reached.
+ *
+ * `rests`: on the value as far as the integrator can tell. The solution has come within the absolute
+ * tolerance of it (times TOLERANCE_SAFETY) from at least APPROACH times as far, or within STANDSTILL of the
+ * size of the coordinate and of what the terms of the rates add up to over a step. Only where the
+ * equations mention t: without it a solution rests on constant solutions alone, and `isConstant` finds those.
+ */
+function sidesOf(sys: CompiledSystem, tr: Trajectory, kind: "x" | "y", value: number, o: Resolved): Sides {
+  const { points, times } = tr;
+  const last = points.length - 1;
+  const distance = points.map((p) => Math.abs(p[kind] - value));
+  const far: number[] = [];
+  distance.forEach((d, i) => far.push(Math.max(d, far[i - 1] ?? 0)));
+  const forced = mentions(sys, "x", ["t"]) || mentions(sys, "y", ["t"]);
+  const rests = (i: number): boolean => {
+    if (!forced) return false;
+    const step = Math.max(Math.abs(times[i] - times[Math.max(i - 1, 0)]), Math.abs(times[i] - times[Math.min(i + 1, last)]));
+    const [f, g] = sys.roundingBound?.(points[i], times[i]) ?? [];
+    const terms = ((f?.error ?? 0) + (g?.error ?? 0)) / EPS;
+    return distance[i] <= Math.min(TOLERANCE_SAFETY * o.atol, far[i] / APPROACH) + STANDSTILL * (Math.abs(points[i][kind]) + step * terms);
+  };
+
+  const side = points.map((p) => Math.sign(p[kind] - value));
+  let stays = false;
+  for (let i = 0; i < last; i++) {
+    const from = side[i];
+    if (side[i + 1] === from && from !== 0 && !stays) continue;
+    if (isConstant(sys, stateOf(tr, i), stateOf(tr, i + 1), kind, value)) {
+      if (from === 0 || stays) side[i + 1] = NaN;
+      else if (!canReach(sys, stateOf(tr, i), kind, value, from, far[i], o)) side[i + 1] = from;
+      stays = side[i + 1] !== from;
       continue;
     }
-    if (i + 1 < stop && d[i + 1] !== 0 && (d[i] < 0) !== (d[i + 1] < 0)) {
-      o.checkpoint?.();
-      hits.push(bracketHit(sys, tr, i, direction, coord, value, o));
-    }
+    stays = false;
+    let end = i;
+    while (end < last && rests(end + 1) && (end > i || rests(i))) end++;
+    if (end === i) continue;
+    // At rest from i to `end`. A solution that leaves on the other side has passed the value once: where
+    // the sign changed for the last time.
+    const passes = end < last && from * side[end + 1] < 0;
+    let until = end;
+    while (passes && side[until] === side[end + 1]) until--;
+    side.fill(from === 0 ? NaN : from, i + 1, passes ? until : end + 1);
+    i = end - 1;
   }
-  if (atEnd !== null) hits.push(hitAt(sys, tr.times[last], tr.points[last], atEnd, o));
+  return { side, rests };
+}
+
+/** A state whose side of the value is known (`sidesOf`): a stored point, or a turning point of the coordinate inside a step. */
+type Node = State & { side: number; turn?: Turn };
+/**
+ * At a turning point: the coordinate's rate over the step, how well the coordinate and the time are known
+ * there (measured with the finer run; the usual estimate when that run gave out), and the state when it
+ * turns ON the value.
+ */
+type Turn = { rate: StepRate; tolerance: number; shift: number; on?: Vec2 };
+/** The time error of a hit at or beside a turning point: how far in time the turn itself may be off, and how long the coordinate takes over `distance` there. */
+const timeErrorAt = ({ rate, shift }: Turn, t: number, distance: number): number => shift + dwellTime(rate, t, distance);
+
+/**
+ * The stored points of a direction with the turning points that matter between them (header): those on the
+ * value, and those on the other side of it than the stored points around them.
+ */
+function nodesOf(sys: CompiledSystem, tr: Trajectory, { side, rests }: Sides, direction: 1 | -1, kind: "x" | "y", value: number, o: Resolved): Node[] {
+  const last = side.length - 1;
+  const nodes = tr.points.map((p, i): Node => ({ t: tr.times[i], p, side: side[i] }));
+  if (isClock(sys, kind)) return nodes;
+  const finer: Resolved = { ...o, rtol: o.rtol / REFINEMENT, atol: o.atol / REFINEMENT };
+  let fine: State | null = stateOf(tr, 0);
+  let size = 0;
+  return nodes.flatMap((from, i) => {
+    size = Math.max(size, Math.abs(from.p[kind]));
+    if (i === last || Number.isNaN(from.side)) return [from];
+    const to = nodes[i + 1];
+    const rate = rateOverStep(sys, from, to, kind);
+    const move = rate ? largestMove(rate) : 0;
+    const nearest = Math.min(Math.abs(from.p[kind] - value), Math.abs(to.p[kind] - value));
+    if (!rate || move <= STANDSTILL * size || nearest > move + 2 * WELL_KNOWN * size) return [from];
+    if (rests(i) && rests(i + 1)) return [from];
+    const turns: Node[] = [];
+    for (const t of turningTimes(rate, i + 1 === last && hasKnownEnd(tr) ? timeResolution(o, from.t, to.t) : 0)) {
+      o.checkpoint?.();
+      const p = revisit(sys, from, t, direction, o);
+      if (!p) continue;
+      const q = fine && revisit(sys, fine, t, direction, finer);
+      fine = q && { t, p: q };
+      const best = q ?? p;
+      const largest = Math.max(size, Math.abs(p[kind]));
+      const tolerance = q ? Math.abs(p[kind] - q[kind]) + TOLERANCE_SAFETY * (finer.atol + finer.rtol * largest) : positionTolerance(p, o);
+      const on = tolerance <= WELL_KNOWN * largest && Math.abs(best[kind] - value) <= tolerance ? best : undefined;
+      turns.push({ t, p, side: Math.sign(p[kind] - value), turn: { rate, tolerance, shift: turningShift(rate, t, sys.eval(best, t)[kind]), on } });
+    }
+    while (turns.length > 0 && !turns[0].turn?.on && turns[0].side === from.side) turns.shift();
+    while (turns.length > 0 && !turns[turns.length - 1].turn?.on && turns[turns.length - 1].side === to.side) turns.pop();
+    return [from, ...turns];
+  });
+}
+
+/** Every place where one direction has coordinate = value; the start point only when `includeStart`. */
+function coordinateHits(sys: CompiledSystem, tr: Trajectory, direction: 1 | -1, kind: "x" | "y", value: number, o: Resolved, includeStart: boolean): QueryHit[] {
+  const start = stateOf(tr, 0);
+  const sides = sidesOf(sys, tr, kind, value, o);
+  const { side } = sides;
+  const last = side.length - 1;
+  // A direction that rests on the value at its end (a side that is not the sign) does not arrive there.
+  const resting = tr.points[last][kind] === value && side[last] !== 0;
+  const atEnd = resting ? null : endsOnTarget(sys, tr, kind, value, o);
+  if (atEnd !== null) side[last] = 0;
+  const nodes = nodesOf(sys, tr, sides, direction, kind, value, o);
+  const end = nodes[nodes.length - 1];
+  const hits: QueryHit[] = [];
+
+  // The nearest node beside node k that is off the value by more than the tolerance; -1: there is none
+  // within TURN_STEPS stored points (the solution does not turn around here, it rests), or none at all.
+  const beside = (k: number, step: 1 | -1, tolerance: number): number => {
+    let stored = 0;
+    for (let j = k + step; j >= 0 && j < nodes.length && stored <= TURN_STEPS; j += step) {
+      if (!nodes[j].turn?.on && Math.abs(nodes[j].p[kind] - value) > tolerance) return j;
+      if (!nodes[j].turn) stored++;
+    }
+    return -1;
+  };
+
+  // Turning points on the value: one hit each, in place of whatever the rounding made of the points
+  // between the two sides; `kept` is what is left to look for crossings in.
+  const kept: Node[] = [];
+  for (let k = 0; k < nodes.length; k++) {
+    const { t, turn } = nodes[k];
+    if (!turn?.on) {
+      kept.push(nodes[k]);
+      continue;
+    }
+    const before = beside(k, -1, turn.tolerance), after = beside(k, 1, turn.tolerance);
+    const atKnownEnd = after < 0 && t === end.t && hasKnownEnd(tr);
+    const left = before < 0 ? -1 : kept.lastIndexOf(nodes[before]);
+    if (left < 0 || !(atKnownEnd || (after >= 0 && nodes[after].side === nodes[before].side))) continue;
+    kept.length = left + 1;
+    hits.push(hitAt(sys, t, turn.on, timeErrorAt(turn, t, turn.tolerance), o));
+    k = (atKnownEnd ? nodes.length : after) - 1;
+  }
+
+  kept.forEach((node, k) => {
+    if (node.side === 0 && (node.t !== start.t || includeStart)) hits.push(hitAt(sys, node.t, node.p, node === end ? atEnd ?? 0 : 0, o));
+    const next = kept[k + 1];
+    if (!next || !(node.side * next.side < 0)) return;
+    o.checkpoint?.();
+    const { t, p, bracket, searched } = crossing(sys, node, next, direction, (q) => q[kind], value, o);
+    // Round R: the REPORTED position is one re-integration from the trajectory's own start to the
+    // converged time (the same run a time target gets), not the state reached from the bracket's left
+    // point: the bracket search only decides WHEN.
+    const at = (searched && revisit(sys, start, t, direction, o)) || p;
+    const turn = node.turn ?? next.turn;
+    hits.push(hitAt(sys, t, at, turn ? bracket + timeErrorAt(turn, t, turn.tolerance + positionTolerance(at, o)) : bracket, o));
+  });
   return hits;
 }
 
@@ -366,8 +578,8 @@ export function querySolution(sys: CompiledSystem, start: Vec2, target: QueryTar
   if (!Number.isFinite(target.value)) throw new RangeError("target.value must be a finite number.");
   if (target.kind !== "time" && target.kind !== "x" && target.kind !== "y") throw new RangeError("target.kind must be time, x or y.");
   const o = resolve(opts);
-  const fwd = withSolvedExit(sys, run(sys, start, o.t0, 1, o.tSpan, o), 1, o);
-  const bwd = withSolvedExit(sys, run(sys, start, o.t0, -1, o.tSpan, o), -1, o);
+  const fwd = withSolvedExit(sys, follow(sys, start, 1, o), 1, o);
+  const bwd = withSolvedExit(sys, follow(sys, start, -1, o), -1, o);
   const forward = legOf(fwd), backward = legOf(bwd);
   const result = (hits: QueryHit[], note: QueryNote): QueryResult => ({ hits, forward, backward, reached: hits.length > 0, note });
 
@@ -378,9 +590,8 @@ export function querySolution(sys: CompiledSystem, start: Vec2, target: QueryTar
     const tr = direction === 1 ? fwd : bwd;
     const tEnd = tr.times[tr.times.length - 1];
     if (direction * (tStar - tEnd) > (hasKnownEnd(tr) ? timeResolution(o, o.t0, tEnd) : 0)) return result([], "stopped_before_target");
-    const again = run(sys, start, o.t0, direction, Math.abs(tStar - o.t0), o, onExitStep(tr, direction, tStar));
-    if (again.status !== "completed") return result([], "stopped_before_target");
-    const end = again.points[again.points.length - 1];
+    const end = revisit(sys, stateOf(tr, 0), tStar, direction, o);
+    if (end === null) return result([], "stopped_before_target");
     return result([{ t: tStar, x: end.x, y: end.y, error: { t: 0, position: positionTolerance(end, o) }, speed: speedAt(sys, tStar, end) }], "ok");
   }
 
