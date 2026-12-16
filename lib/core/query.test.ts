@@ -222,3 +222,240 @@ describe("timeUncertainty (Phase O.0c: the time a student may trust)", () => {
     expect(timeUncertainty(hit(1e-11, 1e-5, Number.POSITIVE_INFINITY))).toBe(1e-11);
   });
 });
+
+/** The largest position error a hit at p may claim: the tolerance part of the header's estimate, plus 1% for the time part. */
+const tightError = (p: { x: number; y: number }) => 1.01 * TOLERANCE_SAFETY * (1e-9 + 1e-6 * Math.hypot(p.x, p.y));
+
+describe("querySolution: the target is exactly where the span ends ([core-fix] 1)", () => {
+  // The kernel's x of a first-order equation is the student's t. It is accumulated step by step, so
+  // after 20 units it may read 19.999999999999996: no sign change, and y(20) was "not reached".
+  const cooling = compileSystem({ f: "1", g: "-0.1*(y - 20)", variables: "ty" });
+  // y(t) = 20 + 70 e^(-t/10) from y(0) = 90.
+  const cooled = (t: number) => 20 + 70 * Math.exp(-t / 10);
+  // Wide enough for both directions: the largest value is y(-50) = 20 + 70 e^5 = 10409.
+  const WIDE: Box = { x: { min: -1000, max: 1000 }, y: { min: -2e4, max: 2e4 } };
+  const whole = Array.from({ length: 50 }, (_, i) => i + 1);
+
+  it("dy/dt = -0.1(y - 20), y(0) = 90: y(T) with tSpan = T, for T = 1..50 and T = -1..-50", () => {
+    for (const span of whole) {
+      for (const t of [span, -span]) {
+        const r = querySolution(cooling, { x: 0, y: 90 }, { kind: "x", value: t }, { tSpan: span, stopBox: WIDE });
+        expect(r.note, `t = ${t}`).toBe("ok");
+        expect(r.hits, `t = ${t}`).toHaveLength(1);
+        const [h] = r.hits;
+        expect(Math.abs(h.t - t), `t = ${t}`).toBeLessThan(1e-12);
+        expect(Math.abs(h.x - t), `t = ${t}`).toBeLessThan(1e-12);
+        expect(Math.abs(h.y - cooled(t)), `t = ${t}: y = ${h.y}`).toBeLessThanOrEqual(h.error.position);
+        expect(h.error.position, `t = ${t}`).toBeLessThanOrEqual(tightError(h));
+      }
+    }
+  });
+
+  it("the reported case: y(20) = 20 + 70 e^-2 = 29.47347 with the default span 20", () => {
+    const r = querySolution(cooling, { x: 0, y: 90 }, { kind: "x", value: 20 }, { tSpan: 20, stopBox: WIDE });
+    expect(r.reached).toBe(true);
+    expect(Math.abs(r.hits[0].y - 29.47346982656289)).toBeLessThan(1e-4);
+  });
+
+  it("a t axis that starts far from the clock: y(2050.1) from y(2000.1) = 90 with tSpan 50 and the clock at 0", () => {
+    // The web shell starts the kernel's clock at its snapshot time, whatever the initial t is.
+    const r = querySolution(cooling, { x: 2000.1, y: 90 }, { kind: "x", value: 2050.1 }, { tSpan: 50, stopBox: { x: { min: -1e4, max: 1e4 }, y: WIDE.y } });
+    expect(r.note).toBe("ok");
+    expect(Math.abs(r.hits[0].y - cooled(50))).toBeLessThanOrEqual(r.hits[0].error.position);
+  });
+
+  it("a long stiff run: dy/dt = -60(y - 20) needs over 10000 steps from t = 2000 to 2200, and every one rounds t", () => {
+    // y = 20 + 70 e^(-60(t - 2000)) is 20 to the last digit at t = 2200. The start may carry the clock (the
+    // tool) or not (the web shell).
+    const stiff = compileSystem({ f: "1", g: "-60*(y - 20)", variables: "ty" });
+    for (const t0 of [2000, 0]) {
+      const r = querySolution(stiff, { x: 2000, y: 90 }, { kind: "x", value: 2200 }, { tSpan: 200, stopBox: { x: { min: -1e5, max: 1e5 }, y: WIDE.y }, t0 });
+      expect(r.forward.steps).toBeGreaterThan(1e4);
+      expect(r.note, `clock from ${t0}`).toBe("ok");
+      expect(Math.abs(r.hits[0].y - 20), `clock from ${t0}`).toBeLessThanOrEqual(r.hits[0].error.position);
+    }
+  });
+
+  it("the differential form: 0.2(y - 20) dt + 2 dy = 0 moves t by 2 per unit of its parameter, so a span of T ends at t = ±2T", () => {
+    // dt = N ds = 2 ds and dy/dt = -M/N = -0.1(y - 20): the same solution as above. With N = -2 the
+    // parameter runs against t.
+    for (const [N, M] of [["2", "0.2*(y - 20)"], ["-2", "-0.2*(y - 20)"]]) {
+      const sys = compileSystem({ f: N, g: `-(${M})`, variables: "ty" });
+      for (const span of [3, 6, 7, 10, 11, 25]) {
+        for (const t of [2 * span, -2 * span]) {
+          const r = querySolution(sys, { x: 0, y: 90 }, { kind: "x", value: t }, { tSpan: span, stopBox: WIDE });
+          expect(r.hits, `N = ${N}, t = ${t}`).toHaveLength(1);
+          expect(Math.abs(r.hits[0].y - cooled(t)), `N = ${N}, t = ${t}`).toBeLessThanOrEqual(r.hits[0].error.position);
+        }
+      }
+    }
+  });
+
+  it("a planar system started at t0: 0.3 + 0.6 and 0.9 are the same time, though not the same double", () => {
+    // x' = y, y' = -x from (1, 0): after 0.6 units (x, y) = (cos 0.6, -sin 0.6); before them, (cos 0.6, sin 0.6).
+    expect(0.3 + 0.6).toBeLessThan(0.9);
+    expect(0.9 - 0.6).toBeGreaterThan(0.3);
+    for (const [t0, t, sign] of [[0.3, 0.9, -1], [0.9, 0.3, 1]]) {
+      const r = querySolution(harmonic, { x: 1, y: 0 }, { kind: "time", value: t }, { tSpan: 0.6, stopBox: STOP, t0 });
+      expect(r.note, `${t0} -> ${t}`).toBe("ok");
+      expect(r.hits[0].t).toBe(t);
+      expect(Math.abs(r.hits[0].x - Math.cos(0.6))).toBeLessThan(1e-6);
+      expect(Math.abs(r.hits[0].y - sign * Math.sin(0.6))).toBeLessThan(1e-6);
+    }
+  });
+
+  it("a coordinate reached at the last moment: x'' = 0 gives x = t, and y' = 2t gives y = t²", () => {
+    const uniform = compileSystem({ f: "y", g: "0" });
+    const accelerated = compileSystem({ f: "0", g: "2*t" });
+    for (const span of whole) {
+      for (const t of [span, -span]) {
+        const x = querySolution(uniform, { x: 0, y: 1 }, { kind: "x", value: t }, { tSpan: span, stopBox: WIDE });
+        expect(x.hits, `x = ${t}`).toHaveLength(1);
+        expect(Math.abs(x.hits[0].t - t), `x = ${t}`).toBeLessThanOrEqual(timeUncertainty(x.hits[0]));
+      }
+      // y = t² is reached at both ends of the span.
+      const y = querySolution(accelerated, { x: 0, y: 0 }, { kind: "y", value: span ** 2 }, { tSpan: span, stopBox: WIDE });
+      expect(y.hits.map((h) => Math.round(h.t)), `y = ${span}²`).toEqual([-span, span]);
+      for (const h of y.hits) expect(Math.abs(Math.abs(h.t) - span), `y = ${span}²`).toBeLessThan(1e-9);
+    }
+  });
+
+  it("a target beyond the span, or never reached, is still not reached", () => {
+    const ask = (kind: "x" | "y", value: number, tSpan: number) => querySolution(cooling, { x: 0, y: 90 }, { kind, value }, { tSpan, stopBox: WIDE });
+    for (const t of [20.001, -20.001, 20 + 1e-9, 21]) expect(ask("x", t, 20), `t = ${t}`).toMatchObject({ note: "not_reached_in_span", reached: false, hits: [] });
+    // y -> 20 from above and never gets there, however close it comes (70 e^-50 = 1.4e-20 at t = 500).
+    for (const span of [20, 100, 500, 1000]) expect(ask("y", 20, span).note, `tSpan ${span}`).toBe("not_reached_in_span");
+    const late = querySolution(harmonic, { x: 1, y: 0 }, { kind: "time", value: 10 + 1e-9 }, { tSpan: 10, stopBox: STOP });
+    expect(late.note).toBe("stopped_before_target");
+  });
+});
+
+describe("querySolution: the target is on the edge of the stop box ([core-fix] 2)", () => {
+  // The integrator ends a direction that leaves the box where the CHORD of its last step meets the
+  // edge. That point is not on the solution, and it used to be reported as an exact hit.
+  const growth = compileSystem({ f: "1", g: "0.05*y", variables: "ty" });
+  const TALL: Box = { x: { min: -100, max: 100 }, y: { min: -60, max: 60 } };
+  /** y = e^(t/20) reaches 60 at t = 20 ln 60 = 81.88689124444201. */
+  const exit = 20 * Math.log(60);
+
+  it("the reported case: dy/dt = 0.05y, y(0) = 1: y(60) = e^3 = 20.085537 and y(-60) = e^-3, on the edges t = ±60", () => {
+    for (const t of [60, -60]) {
+      const r = querySolution(growth, { x: 0, y: 1 }, { kind: "x", value: t }, { tSpan: 100, stopBox: STOP });
+      expect(r.note).toBe("ok");
+      expect(r.hits).toHaveLength(1);
+      const [h] = r.hits;
+      expect(Math.abs(h.x - t)).toBeLessThan(1e-9);
+      expect(Math.abs(h.y - Math.exp(t / 20)), `y(${t}) = ${h.y}`).toBeLessThanOrEqual(h.error.position);
+      expect(h.error.position).toBeLessThanOrEqual(tightError(h));
+      // The end of the direction is the same point of the same solution, not the chord's (60, 20.2144).
+      const leg = t > 0 ? r.forward : r.backward;
+      expect(leg.status).toBe("left_box");
+      expect(leg.end.x).toBe(t);
+      expect(Math.abs(leg.end.y - Math.exp(t / 20)), `end y = ${leg.end.y}`).toBeLessThanOrEqual(h.error.position);
+    }
+  });
+
+  it("y = 60 on the top edge is reached at t = 20 ln 60 = 81.886891, not where the chord gets there (81.75)", () => {
+    const r = querySolution(growth, { x: 0, y: 1 }, { kind: "y", value: 60 }, { tSpan: 100, stopBox: TALL });
+    expect(r.note).toBe("ok");
+    expect(r.hits).toHaveLength(1);
+    const [h] = r.hits;
+    expect(Math.abs(h.x - exit), `t = ${h.x}`).toBeLessThanOrEqual(timeUncertainty(h));
+    expect(h.y).toBeCloseTo(60, 6);
+    expect(h.error.position).toBeLessThanOrEqual(tightError(h));
+    // A solved crossing: its time is not exact, and says so.
+    expect(timeUncertainty(h)).toBeGreaterThan(0);
+    expect(r.forward.status).toBe("left_box");
+    expect(r.forward.end.y).toBe(60);
+    expect(Math.abs(r.forward.tEnd - exit)).toBeLessThanOrEqual(timeUncertainty(h));
+    expect(r.forward.tEnd).toBe(r.forward.times[r.forward.times.length - 1]);
+    expect(r.forward.end).toBe(r.forward.points[r.forward.points.length - 1]);
+  });
+
+  it("a target just inside the edge is found between the chord's exit and the solution's: y = 59.9 at t = 20 ln 59.9", () => {
+    for (const value of [59.5, 59.9, 59.99, 59.999999]) {
+      const r = querySolution(growth, { x: 0, y: 1 }, { kind: "y", value }, { tSpan: 100, stopBox: TALL });
+      expect(r.hits, `y = ${value}`).toHaveLength(1);
+      const [h] = r.hits;
+      expect(Math.abs(h.x - 20 * Math.log(value)), `y = ${value}: t = ${h.x}`).toBeLessThan(1e-3);
+      expect(Math.abs(h.y - value), `y = ${value}`).toBeLessThanOrEqual(h.error.position);
+    }
+    // The same for a value of t: y(81.8) = e^4.09 = 59.74 is still inside, y(81.9) = e^4.095 = 60.04 is not.
+    const inside = querySolution(growth, { x: 0, y: 1 }, { kind: "x", value: 81.8 }, { tSpan: 100, stopBox: TALL });
+    expect(inside.hits).toHaveLength(1);
+    expect(Math.abs(inside.hits[0].y - Math.exp(4.09))).toBeLessThanOrEqual(inside.hits[0].error.position);
+    expect(querySolution(growth, { x: 0, y: 1 }, { kind: "x", value: 81.9 }, { tSpan: 100, stopBox: TALL }).note).toBe("not_reached_in_span");
+  });
+
+  it("a planar system: x' = x/20, y' = -y/20 from (1, 1) leaves through x = 60 forward and through y = 60 backward", () => {
+    // x = e^(t/20), y = e^(-t/20): x = 60 at t = 20 ln 60 with y = 1/60, and y = 60 at t = -20 ln 60 with x = 1/60.
+    const saddle = compileSystem({ f: "0.05*x", g: "-0.05*y" });
+    const ask = (kind: "time" | "x" | "y", value: number) => querySolution(saddle, { x: 1, y: 1 }, { kind, value }, { tSpan: 100, stopBox: STOP });
+    for (const [kind, t] of [["x", exit], ["y", -exit]] as const) {
+      const r = ask(kind, 60);
+      expect(r.note, kind).toBe("ok");
+      expect(r.hits, kind).toHaveLength(1);
+      const [h] = r.hits;
+      expect(Math.abs(h.t - t), `${kind}: t = ${h.t}`).toBeLessThanOrEqual(timeUncertainty(h));
+      expect(Math.abs(h.x - Math.exp(t / 20)), kind).toBeLessThanOrEqual(h.error.position);
+      expect(Math.abs(h.y - Math.exp(-t / 20)), kind).toBeLessThanOrEqual(h.error.position);
+      expect(h.error.position, kind).toBeLessThanOrEqual(tightError(h));
+    }
+    // A time between the chord's exit (81.778) and the solution's (81.887) is reached; a later one is not.
+    const before = ask("time", 81.8);
+    expect(before.note).toBe("ok");
+    expect(Math.abs(before.hits[0].x - Math.exp(4.09))).toBeLessThanOrEqual(before.hits[0].error.position);
+    expect(ask("time", 81.9).note).toBe("stopped_before_target");
+  });
+
+  it("a curve that bends the other way: x = 2 sqrt(t + 1) - 2 leaves x = 18 at t = 99, before its chord does", () => {
+    // x' = 2/(x + 2) from x = 0: (x + 2)² = 4(t + 1), so x = 18 at t = 99 and x = 17.9 at t = 98.0025.
+    const root = compileSystem({ f: "2/(x + 2)", g: "0" });
+    const box: Box = { x: { min: -1, max: 18 }, y: { min: -1, max: 1 } };
+    for (const [value, t] of [[18, 99], [17.9, 98.0025]]) {
+      const r = querySolution(root, { x: 0, y: 0 }, { kind: "x", value }, { tSpan: 400, stopBox: box });
+      expect(r.hits, `x = ${value}`).toHaveLength(1);
+      expect(Math.abs(r.hits[0].t - t), `x = ${value}: t = ${r.hits[0].t}`).toBeLessThanOrEqual(timeUncertainty(r.hits[0]));
+    }
+    expect(querySolution(root, { x: 0, y: 0 }, { kind: "time", value: 99.01 }, { tSpan: 400, stopBox: box }).note).toBe("stopped_before_target");
+  });
+
+  it("a target beyond the edge, or behind another edge the solution leaves through first, is still not reached", () => {
+    const ask = (sys: typeof growth, kind: "x" | "y", value: number, box: Box) => querySolution(sys, { x: 0, y: 1 }, { kind, value }, { tSpan: 100, stopBox: box }).note;
+    for (const t of [60 + 1e-6, 60.001, 61, -60.001]) expect(ask(growth, "x", t, STOP), `t = ${t}`).toBe("not_reached_in_span");
+    for (const y of [60 + 1e-6, 60.001, 61]) expect(ask(growth, "y", y, TALL), `y = ${y}`).toBe("not_reached_in_span");
+    // dy/dt = 2, y(0) = 1: the solution leaves through y = 60 at t = 29.5, long before t = 60.
+    const line = compileSystem({ f: "1", g: "2", variables: "ty" });
+    expect(ask(line, "x", 60, STOP)).toBe("not_reached_in_span");
+    expect(ask(line, "x", 29.501, STOP)).toBe("not_reached_in_span");
+    expect(ask(line, "x", 29.5, STOP)).toBe("ok");
+    // dy/dt = y², y(0) = 1: y = 1/(1 - t) leaves at t = 59/60 and never sees t = 1.
+    const pole = compileSystem({ f: "1", g: "y^2", variables: "ty" });
+    expect(ask(pole, "x", 1, STOP)).toBe("not_reached_in_span");
+  });
+
+  it("the corner: dy/dt = 1, y(0) = 0 leaves the box through (60, 60), which is y(60) = 60 and t = 60 for y = 60", () => {
+    const diagonal = compileSystem({ f: "1", g: "1", variables: "ty" });
+    for (const kind of ["x", "y"] as const) {
+      for (const value of [60, -60]) {
+        const r = querySolution(diagonal, { x: 0, y: 0 }, { kind, value }, { tSpan: 100, stopBox: STOP });
+        expect(r.hits, `${kind} = ${value}`).toHaveLength(1);
+        expect(r.hits[0].x).toBeCloseTo(value, 9);
+        expect(r.hits[0].y).toBeCloseTo(value, 9);
+      }
+    }
+  });
+
+  it("a start on the edge, moving out: the start is the only hit there", () => {
+    // dy/dt = y/20 from (60, 1): forward leaves at once, backward goes inside.
+    const r = querySolution(growth, { x: 60, y: 1 }, { kind: "x", value: 60 }, { tSpan: 100, stopBox: STOP });
+    expect(r.note).toBe("target_is_start");
+    expect(r.hits).toHaveLength(1);
+    expect(r.forward.status).toBe("left_box");
+    expect(r.forward.tEnd).toBe(0);
+    const saddle = compileSystem({ f: "0.05*x", g: "-0.05*y" });
+    const s = querySolution(saddle, { x: 60, y: 1 }, { kind: "x", value: 60 }, { tSpan: 100, stopBox: STOP });
+    expect(s.note).toBe("target_is_start");
+    expect(s.hits).toHaveLength(1);
+  });
+});

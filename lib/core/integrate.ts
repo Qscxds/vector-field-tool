@@ -55,6 +55,13 @@ export type Trajectory = {
   steps: number;
   /** Polyline length accumulated in the `arcLength` metric (0 when no metric was given). */
   arcLength: number;
+  /**
+   * Status 'left_box' only: the accepted state outside the box whose step was cut at the border.
+   * The last point is where that step's CHORD meets the border, near the solution but not on it; a
+   * caller that needs the solution's own exit solves it between the last state inside and this one
+   * (lib/core/query.ts).
+   */
+  outside?: { point: Vec2; time: number };
 };
 
 export type ArcLengthStop = {
@@ -186,6 +193,7 @@ class Run {
   status: IntegrationStatus | undefined;
   steps = 0;
   arc = 0;
+  outside: Trajectory["outside"];
   /** Speed below which the point counts as an equilibrium (set at start). */
   private equilibriumSpeed = 0;
   private readonly hasEquilibriumStop: boolean;
@@ -275,6 +283,7 @@ class Run {
       const q = lerp(prev, p, f);
       this.points.push(q);
       this.times.push(tPrev + f * (t - tPrev));
+      this.outside = { point: p, time: t };
       this.steps += 1;
       this.status = "left_box";
       return false;
@@ -312,7 +321,8 @@ class Run {
   }
 
   finish(): Trajectory {
-    return { points: this.points, times: this.times, status: this.status ?? "completed", steps: this.steps, arcLength: this.arc };
+    const trajectory: Trajectory = { points: this.points, times: this.times, status: this.status ?? "completed", steps: this.steps, arcLength: this.arc };
+    return this.outside ? { ...trajectory, outside: this.outside } : trajectory;
   }
 }
 

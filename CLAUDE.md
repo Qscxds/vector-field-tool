@@ -89,7 +89,8 @@ then-current status; use the current section for superseding decisions. Widget v
   is decided by the POSITION only, never by speed; 'reached_equilibrium' applies only to autonomous
   systems (including the ty coordinate mode), relative to the
   problem's reference speed; the adaptive step is capped at h*L <= 1 so sinks are actually
-  reached; box exits and arc-length stops are cut exactly; statuses completed / left_box /
+  reached; box exits and arc-length stops are cut exactly (on the chord of the last step: not a point
+  of the solution; `outside` is the accepted state beyond the box); statuses completed / left_box /
   reached_equilibrium / blew_up / singular / domain_edge / arc_length / max_steps; optional
   `checkpoint` for wall-clock budgets), `jacobian` (+ `jacobianWithError`), `classify` (trace/det
   classification; `caveat` is a key: center / nonHyperbolic / notFinite / repeatedRoot; optional
@@ -122,7 +123,10 @@ then-current status; use the current section for superseding decisions. Widget v
   by re-integrating from the start to exactly t*, an unreachable t* is `stopped_before_target`
   with the leg's status saying why; a coordinate target x = c / y = c brackets every sign change
   of the stored polyline and solves the crossing time by Brent IN TIME, every trial re-integrated
-  from the accepted bracket-left state, never interpolated; errors are ESTIMATES:
+  from the accepted bracket-left state, never interpolated; a target exactly at the end of the span or
+  on the border is no sign change: `endsOnTarget` (the gap measured in time, the t axis of a first-order
+  equation read off the clock) decides it, and a direction that left the box ends where the solution
+  meets the border (`withSolvedExit`), never at the integrator's chord cut; errors are ESTIMATES:
   `TOLERANCE_SAFETY` (10) x (atol + rtol |p|) plus |dp/dt| x the final bracket width;
   `timeUncertainty(hit)` = max(bracket, position error / speed) is what the shells display; the
   note is always a key: ok / not_reached_in_span / stopped_before_target /
@@ -790,6 +794,14 @@ numerical mechanism and no threshold changed.
 2026-09-10 narrow exception explicitly authorized by the user: fix the non-autonomous zero-speed
 stop using the existing static `mentionsTime` rule, with derived integration and query regressions.
 No numerical threshold is changed; the freeze continues for unrelated numerical mechanisms.
+
+2026-12-16 narrow exception explicitly authorized by the user ([core-fix]): two old errors of
+`querySolution`. A target exactly at the end of the span was "not reached" (the stored t had stopped at
+19.999999999999996 for 20), and one on the border of the stop box was answered with the chord's cut point
+(y(60) = 20.214 for e^3 = 20.086). No threshold is changed and no numerical mechanism added: the end counts
+within the crossing search's own time resolution, the exit is solved by that same search, and
+`integrate.ts` only reports the accepted state outside the box. Away from those two places (and the exit
+point a direction out of the box reports) every answer is bit-identical; the freeze continues.
 
 `lib/core` gets NO new numerical machinery and NO threshold changes. The constants below were chosen
 by agents during the J rounds (equilibria / uniqueness / non-autonomous / second-order and the three
