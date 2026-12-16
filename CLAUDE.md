@@ -68,7 +68,14 @@ RIGID BODY AT ONE SCALE (the rim is always 5 cm/s, the column 200 m; no slider a
 size, only the person's own zoom); both views gain the WORLD (Earth / Mars / Moon: the spin f), Wind
 stops also how long the wind blew (the clock starts at -T) and a SEA TILT, the only place where gravity
 acts (a flat sea has no g in the equation: never add a g slider that moves nothing); three columns
-(lib/ocean/worlds + column, components/ocean/EkmanParts; widget still z-2).
+(lib/ocean/worlds + column, components/ocean/EkmanParts; widget still z-2). Round 19 (AH, 2026-12-16):
+the ROTATION is a slider (0 to 2 x the Earth's) with the Earth, Mars and the Moon as presets (their air and
+ocean are supposed; the wind's pull is always the Earth's air's); the sea shows SPEED RINGS instead of one
+fixed rim: the dark disc is always 5 cm/s and a faster current adds rings outside it, sliding in, so no
+current leaves the sea and no number changes in place (this supersedes round 18's "the rim is always
+5 cm/s"; the body's size on the screen and its 200 m still never change); the Ekman depth d is explained
+and drawn on the spiral view only; a preset glides the picture there (lib/ocean/column rings + ekman-lab
+glide, components/ocean/EkmanParts; widget still z-2).
 Repository: <https://github.com/Qscxds/vector-field-tool>.
 
 The consolidated current engineering record is `docs/ENGINEERING-RECORD.md`: architecture, the
@@ -328,16 +335,19 @@ then-current status; use the current section for superseding decisions. Widget v
   else so the widget is pixel-identical), `components/MathText.tsx` (formulas as HTML).
 - `lib/ocean/` (round 14, rewritten in round 16, Ekman added in round 17, worlds and the fixed scale in
   round 18; pure like lib/core and in lib/architecture.test.ts's PURE_DIRS, OUTSIDE the frozen kernel;
-  no Math.random, no clock) the /hurricane page's mathematics. Round 18: `worlds` (`WORLDS`: the sidereal
-  day, omega, g and air density of the Earth, Mars and the Moon from NASA's fact sheets; the wind's pull
-  |tau| is the SAME on every world, `windForSamePull` is the wind it would take there, null without
-  air), `column` (the 3D body: `DISC_SPEED` 5 cm/s, `DISC_FLOW` 1.6 m2/s and `DISC_WIND` 8 m/s at the rim,
-  `COLUMN_DEPTH` 200 m; `columnFrame` fits the ball around the body, so every camera has the same scale;
+  no Math.random, no clock) the /hurricane page's mathematics. Round 18, changed in round 19: `worlds` (`WORLDS`: the
+  rotation as a multiple of the Earth's (`spin` 1 / 0.972 / 0.0365, from the sidereal days of NASA's fact
+  sheets) and g of the Earth, Mars and the Moon; no air density any more: every world's wind pulls like the
+  Earth's), `column` (the 3D body: `DISC_SPEED` 5 cm/s is the DARK DISC, `COLUMN_DEPTH` 200 m; round 19:
+  `rimSpeed(strongest)` = what the sea's rim stands for, 5 cm/s or the fastest current of the settings,
+  `speedRings(rim, radiusEm)` the numbered rings every 5 / 10 / 50 ... cm/s with their fading, sliding in
+  continuously (a rim stepping through 5, 10, 20 drew a faster current SHORTER in 31% of the pairs of wind
+  settings), `spiralArrows(d, bottom)` an arrow at every fifth of d; `columnFrame` fits the ball around the
+  body, so every camera has the same scale;
   `orbitBy` / `zoomBy` / `wheelZoom` (a touchpad's pinch by s zooms by s), `handStep` (the pointers as a
   pure state machine: a mouse turns at once, a finger after 6 px, two fingers only zoom until all are
   up), `project`, `tipName` (an arrow's name goes round with it and stays inside the picture, without a
-  jump; `sharedLine`: a current along the wind puts the two names beside their arrows), `scaleMarks`
-  (5 cm/s at the rim; zoomed in past it 2, 1 or 0.5 at their true places), `depthStep`). Round 17: `ekman` (SI units, z up, 0 at the surface; the wind blows
+  jump; `sharedLine`: a current along the wind has its name beside its arrow), `depthStep`). Round 17: `ekman` (SI units, z up, 0 at the surface; the wind blows
   north: `windStress(tau)` = i tau; `coriolisSI` exactly 0 at the equator; Theorem 1 `spiralAt` = tau /
   (rho A m) e^{m z}, m = (1 + i sign f)/d, d = `ekmanDepth` sqrt(2A/|f|), `angleRightOfWind` unwrapped
   (45 deg + z/d rad, signed: negative = left in the south); Theorem 2 `transport` tau/(i rho f); the slides'
@@ -349,22 +359,33 @@ then-current status; use the current section for superseding decisions. Widget v
   work), `modeCoefficient` -2 tau/(rho H lambda_n), `slopeCurrentAt` (round 18: the current a tilted sea
   keeps going, (g s/f)(1 - cosh mz / cosh mH), downhill on the equator),
   `layerSeries` / `seriesAt` (200 terms + the closed-form tail W_s minus the partial sum: exact at t = 0
-  at every depth; later the tail, under 2.5% of the surface current, is damped like mode 200, which
+  at every depth; later the tail, under 3.5% of the surface current, is damped like mode 200, which
   fades by e within 10.1 s for every slider setting, so it is an approximation only in the first
   seconds after the stop; the time factors e^{lambda_n t} are cached per series for the last t asked,
-  once per frame, same values), `windStopAt`,
+  once per frame, same values), `windStopAt`, round 19 `layerPeak(p, sec)` (the wind's fastest current on
+  the wind-stop clock: the steady one after an endless wind, which the clock starts with, else the largest
+  of the seconds the wind blows; always at the surface and within the first turn, see its comment) and
+  `slopePeak` (a tilted sea's fastest, below the surface in a deep layer),
   `modeAmplitude`)), `ekman-lab` (views `VIEW_ORDER`
   spiral, stops, drag, latitude, hemisphere, explore; `labEntry` / `labQuery` (?view=, else
   oceanEntry: a bare link opens drag); `EkmanControls` lat / A / wind (m/s; `windStressFromSpeed` =
-  1.2 * 0.0013 * U^2) / profile / probe / H / world / blow (hours, Infinity = until steady; the slider's
+  1.2 * 0.0013 * U^2) / profile / probe / H / spin (round 19: the rotation, 0..2 times the Earth's, step
+  0.01; `coriolisOf`) / world (the last PRESET: its own rotation lies between the slider's steps, `presetOf`
+  says whether the slider still stands on it, and its gravity pulls on a tilted sea until the slider
+  reaches or passes 1.00, which is the Earth again) / blow (hours, Infinity = until steady; the slider's
   last step, `blowToSlider` / `blowFromSlider`) / tilt (cm per 100 km) with `RANGES` and `snapControls`;
   `spiralModel` (null at the equator; rows 0, d, 2d, pi d or, for a profile, 0 / 40 / 80 / 160 m; the
   slides' case `REFERENCE` drawn dashed beside any other (`isReference`)),
   `stopsModel` (per hour on screen: kh, fh, period, three `modes` with lambda and e-folding time,
   `at(depth, hours)` (at 0 inside the layer the closed-form W_s, which the series equals), `amplitude`;
-  H 20..200 m), `modesFrame` (the eigenvalue picture's fixed axes per
-  hour: Im ±`MODES_IM_HALF` 0.7, Re to `modesReach` in 1-2-2.5-5 steps), `exploreFromStops` (k snapped,
-  null beyond explore's 0.1 /h and off the Earth); `ekmanReducer` (one clock for stops from `clockStart`
+  H 20..200 m; round 19: `strongest` = no current on this clock is faster (`layerPeak` plus `slopePeak`):
+  THE SCALE FOLLOWS THE SETTINGS, NEVER THE CLOCK; `stopsModel(c, g)` takes a gravity on its way),
+  `modesFrame` (the eigenvalue picture's axes per hour: Im ±`modesImHalf(f)`, 0.7 up to the Earth's fastest
+  f and wider beyond, Re to `modesReach` in 1-2-2.5-5 steps), `exploreFromStops` (k snapped,
+  null beyond explore's 0.1 /h and unless the rotation is exactly the Earth's); round 19 `Gliding` /
+  `glidingOf` / `glideStep` (a picture on its way to new settings: the rotation, the gravity and the wind
+  move, never the scale, so every frame is the true picture of some settings; 0.9 s from the Earth to the
+  Moon; latitude and friction follow the hand); `ekmanReducer` (one clock for stops from `clockStart`
   (-T, or 0 after an endless wind) to `STOPS_END` 48 h, rate, camera / orbit / zoom; a new duration
   stands at the stop, paused); `labKeyCommand` (wraps oceanKeyCommand: 1-4 / 9 7 6 open an experiment from
   any view, arrows step through the six views, Space / R / [ ] drive the stops clock, Q / Esc the
@@ -397,9 +418,12 @@ then-current status; use the current section for superseding decisions. Widget v
   1.2 × 10⁻⁵ below 0.01 cm/s, right / left of the wind, the table rows, the cards, the answers with the
   root 1 + i / 1 − i, lambda per hour, the one-layer line with a signed f), every sentence in lib/labels'
   `ekman` section. Round 17 components: `EkmanSpiral.tsx`, `WindStops.tsx`, `draw3d.ts` (`drawColumn`:
-  the water column, sea surface, depth axis with the d tick, fading arrows, the spiral of their tips,
-  probe ring, wind / surface / total arrows with their names and numbers, the 5 cm/s scale on the disc
-  itself, dashed the slides' case or the current at the stop, dotted the tilted sea's current, below the
+  the water column, sea surface, depth axis, fading arrows, the spiral of their tips,
+  probe ring, the surface arrow with its number; round 19: the dark 5 cm/s disc and the speed rings with
+  their numbers, the wind's and the total flow's arrows of a fixed length with OPEN heads (a direction
+  only: their units are not cm/s), the Ekman depth on the spiral view only (darker water down to d, a ring
+  and a name at d, the arrow there with "37% remains"), names and marks that give way to each other
+  (`taken` / `clear`, no words over words), dashed the slides' case or the current at the stop, dotted the tilted sea's current, below the
   layer still water or, under a tilted sea, the sea floor (gravity would push free water there too);
   `drawModes`: slide 11's eigenvalue picture
   in `modesFrame` with numbers per hour, the labels on the far side of the axis from the points).
@@ -407,7 +431,9 @@ then-current status; use the current section for superseding decisions. Widget v
   row, the symbols: one block) over `.oc-main-3d`, three columns controls | column | numbers (one column
   at <= 860 px, the symbols then after the numbers). NO CONTROL MAY CHANGE THE CANVAS'S SIZE (the disc
   would grow or shrink with it): words above or under it that change with the variables stand in
-  `ui.tsx`'s `Hold`, as tall as their tallest variant; `EkmanParts.tsx` the world, the button rows and
+  `ui.tsx`'s `Hold`, as tall as their tallest variant; `EkmanParts.tsx` the rotation slider with its
+  three presets (`RotationControl`), `useGlide` (one rAF loop while the picture lags behind the controls;
+  words and numbers beside the picture show the new settings at once), the button rows and
   the bar over the column (3D / from above, the zoom); one camera and one set of controls for both
   views. `ui.tsx` (PlotCanvas with an optional drag for the orbit and zoom by wheel, touchpad or two
   fingers, Slider with a note, focus helpers, the root font size), shared with OceanLab. Drag's currents are rust

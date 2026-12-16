@@ -131,10 +131,12 @@ parameters and results to explanations. The site is English by default; Chinese 
 - **Ekman's equation: how wind moves the ocean** at `/hurricane`, a classroom demo that follows the
   course's final slides. **Ekman spiral**: the steady wind's current `A W'' = i f W`, `ρ A W'(0) = τ`,
   `W → 0` deep down (`W = u + iv`, `d = √(2A/|f|)`), drawn to scale in a 3D water column you can turn,
-  zoom or see from above; the world (Earth, Mars or the Moon: its spin changes f), the latitude, the wind
-  speed U₁₀ (|τ| = ρₐ C_D U₁₀²), the friction A (or one of the slides' three profiles A(z)) and a depth to
-  look at are the variables; the disc's rim is always 5 cm/s, the column always 200 m deep, and the slides'
-  case is drawn dashed beside any other, so every slider visibly changes the picture; the surface current
+  zoom or see from above; the rotation Ω (0 to twice the Earth's, with the Earth, Mars and the Moon as
+  presets, supposing Mars and the Moon had an ocean and air like the Earth's), the latitude, the wind speed
+  U₁₀ (|τ| = ρₐ C_D U₁₀²), the friction A (or one of the slides' three profiles A(z)) and a depth to look at
+  are the variables; the column is always 200 m deep and the dark disc on the sea always 5 cm/s, a faster
+  current adds numbered rings outside it, the Ekman depth d is marked on the column, and the slides' case is
+  drawn dashed beside any other, so every slider visibly changes the picture; the surface current
   (45° to the right of the wind in the north) and the total flow (90°, for any friction) are two cards,
   and the slides' table gives 0, d, 2d, πd. **Wind stops**: a layer of depth H, modes `cos(μₙ z) e^(λₙ t)`
   with `λₙ = −(2n+1)² k − i f`, `k = Aπ²/(4H²)`; the column turns and fades on a clock beside the

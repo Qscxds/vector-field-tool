@@ -302,6 +302,25 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       ],
     },
   },
+  {
+    date: "2026-12-16",
+    title: {
+      zh: "Ekman 视图：自转成了滑块，海流更快就添刻度圈",
+      en: "The Ekman views: the rotation is a slider, and a faster current adds rings",
+    },
+    points: {
+      zh: [
+        "两个 Ekman 视图里，自转 Ω 是一个滑块，从 0 到地球的 2 倍；地球、火星、月球是三个预设（假设火星和月球也有海洋，空气和地球一样）。转得越慢，海水越晚被转开，螺旋越深，表层流越快：北纬 30°、8 m/s 的风，地球上 d = 52 m、3.6 cm/s；自转减半是 74 m、5.1 cm/s；月球上是 274 m、19 cm/s。偏角始终是 45° 和 90°。点预设时画面会滑过去。",
+        "海面上的刻度改成圈：深色圆盘永远是 5 cm/s，海流更快时圆盘往里收，外面添上更大的圈，所以海流的箭头不再伸出海面。风和总输运只表示方向，改用空心箭头，数值写在旁边。",
+        "Ekman 深度 d 有了解释，也画进了图里：d 以上的海水颜色较深，d 处的箭头标着「剩 37%」。d 只出现在螺旋视图；「风停之后」的水有底，那里的尺子是层深 H。",
+      ],
+      en: [
+        "In both Ekman views the rotation Ω is a slider, from 0 to twice the Earth's, with the Earth, Mars and the Moon as presets (supposing Mars and the Moon had an ocean, and air like the Earth's). The slower the rotation, the later the water is turned aside, so the spiral reaches deeper and the surface current is faster: at 30° N with a wind of 8 m/s, d = 52 m and 3.6 cm/s on the Earth, 74 m and 5.1 cm/s at half its rotation, 274 m and 19 cm/s on the Moon. The angles stay 45° and 90°. A preset glides the picture there.",
+        "The scale on the sea is now made of rings: the dark disk is always 5 cm/s, and a faster current draws it in and adds larger rings outside it, so no current leaves the sea. The wind and the total flow only show a direction; they have open arrowheads and their numbers beside them.",
+        "The Ekman depth d is explained and drawn: the water above d is darker, and the arrow at d says \"37% remains\". It stands on the spiral view only; after the wind stops the water has a bottom, and the layer's depth H is the ruler there.",
+      ],
+    },
+  },
 ];
 
 /** The newest `count` entries, newest first (same date: the later entry in the array first). */
