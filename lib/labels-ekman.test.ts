@@ -148,26 +148,26 @@ describe("three significant digits for the stress and the total flow", () => {
 describe("the rotation and its presets (round 19)", () => {
   it("is said as a multiple of the Earth's", () => {
     // The Moon's 0.0365011 lies between the slider's 0.03 and 0.04; Mars's 0.972041 reads as 0.97.
-    expect([1, 0.5, 0.97204, 0.04, 0.0365011, 2].map((v) => spinText(en, v))).toEqual(["1.00", "0.50", "0.97", "0.04", "0.037", "2.00"].map((v) => `${v} × Earth`));
-    expect([spinText(zh, 0.0365011), spinText(zh, 0), spinText(en, 0)]).toEqual(["0.037 × 地球", "不自转", "none"]);
+    expect([1, 0.5, 0.97204, 0.04, 0.0365011, 2].map((v) => spinText(en, v))).toEqual(["1.00", "0.50", "0.972", "0.04", "0.0365", "2.00"].map((v) => `${v} × Earth`));
+    expect([spinText(zh, 0.0365011), spinText(zh, 0), spinText(en, 0)]).toEqual(["0.0365 × 地球", "不自转", "none"]);
     expect([worldName(en, "earth"), worldName(en, "mars"), worldName(zh, "moon")]).toEqual(["Earth", "Mars", "月球"]);
   });
 
   it("says how long one turn takes and the f it makes here, in the page's own unit of time", () => {
     // 23.93447 h; f = 2Ω sin 30° = 7.2921159e-5 /s = 0.262516 per hour.
-    expect(spinNoteText(en, EKMAN_DEFAULTS, "second")).toBe("One turn in 23.9 h; at this latitude f = 7.29 × 10⁻⁵ /s.");
-    expect(spinNoteText(zh, EKMAN_DEFAULTS, "hour")).toBe("转一圈 23.9 h，这个纬度上 f = 0.263（每小时）。");
+    expect(spinNoteText(en, EKMAN_DEFAULTS, "second")).toBe("One rotation in 23.9 h; at this latitude f = 7.29 × 10⁻⁵ /s.");
+    expect(spinNoteText(zh, EKMAN_DEFAULTS, "hour")).toBe("自转一圈 23.9 h，这个纬度上 f = 0.263（每小时）。");
     // Half the rotation: 47.86894 h. South of the equator f is negative; on it, 0.
-    expect(spinNoteText(en, { ...EKMAN_DEFAULTS, spin: 0.5, lat: -30 }, "second")).toBe("One turn in 47.9 h; at this latitude f = −3.65 × 10⁻⁵ /s.");
-    expect(spinNoteText(en, { ...EKMAN_DEFAULTS, lat: 0 }, "second")).toBe("One turn in 23.9 h; at this latitude f = 0 /s.");
+    expect(spinNoteText(en, { ...EKMAN_DEFAULTS, spin: 0.5, lat: -30 }, "second")).toBe("One rotation in 47.9 h; at this latitude f = −3.65 × 10⁻⁵ /s.");
+    expect(spinNoteText(en, { ...EKMAN_DEFAULTS, lat: 0 }, "second")).toBe("One rotation in 23.9 h; at this latitude f = 0 /s.");
     expect(spinNoteText(zh, { ...EKMAN_DEFAULTS, spin: 0 }, "hour")).toBe("不自转时 f = 0。");
   });
 
   it("calls Mars's and the Moon's ocean and air supposed, only on their presets", () => {
     // 655.72 h / 24 = 27.32 days; f = 2π / 655.72 = 0.00958212 per hour.
-    expect(spinNoteText(en, on("moon"), "hour")).toBe("One turn in 655.7 h (27.3 days); at this latitude f = 0.00958 per hour. Suppose the Moon had an ocean, and air like the Earth's.");
-    expect(spinNoteText(zh, on("moon"), "second")).toBe("转一圈 655.7 h（27.3 天），这个纬度上 f = 2.66 × 10⁻⁶ /s。假设月球也有海洋，空气和地球一样。");
-    expect(spinNoteText(en, on("mars"), "second")).toContain("One turn in 24.6 h; at this latitude f = 7.09 × 10⁻⁵ /s. Suppose Mars had an ocean");
+    expect(spinNoteText(en, on("moon"), "hour")).toBe("One rotation in 655.7 h (27.3 days); at this latitude f = 0.00958 per hour. Suppose the Moon had an ocean, and air like the Earth's.");
+    expect(spinNoteText(zh, on("moon"), "second")).toBe("自转一圈 655.7 h（27.3 天），这个纬度上 f = 2.66 × 10⁻⁶ /s。假设月球也有海洋，空气和地球一样。");
+    expect(spinNoteText(en, on("mars"), "second")).toContain("One rotation in 24.6 h; at this latitude f = 7.09 × 10⁻⁵ /s. Suppose Mars had an ocean");
     expect(spinNoteText(en, snapControls(on("moon"), { spin: 0.05 }), "second")).not.toContain("Suppose");
   });
 });
@@ -195,7 +195,7 @@ describe("the rings and the Ekman depth in words (round 19)", () => {
       expect(L.ekman.depthLine).toMatch(/37%.*57°/);
       expect(L.ekman.canvasDLeft).toContain("37%");
     }
-    // After the stop d describes nothing on the wind-stop page, so its symbols do not name it.
+    // The wind-stop page does not mark d (it belongs to the steady spiral), so its symbols do not name it.
     expect(en.ekman.stopsSymbols + zh.ekman.stopsSymbols).not.toMatch(/Ekman/);
   });
 });

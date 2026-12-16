@@ -53,11 +53,14 @@ function directionText(angle: number): string {
 
 const join = (L: LabelTable, parts: readonly string[]): string => parts.reduce((a, b) => fill(L.ocean.twoSentences, { a, b }));
 
-/** The rotation slider's value: "0.50 × Earth"; the Moon's own 0.0365, between two steps, as 0.037. */
+/**
+ * The rotation slider's value: "0.50 × Earth". A preset's own rotation lies between two steps and shows
+ * three digits (0.972, 0.0365): Mars's is not the slider's 0.97, and 0.037 would not give the Moon's 27.3 days.
+ */
 export function spinText(L: LabelTable, spin: number): string {
   if (spin === 0) return L.ekman.spinNone;
   const v = fixed(spin, 2);
-  return fill(L.ekman.valueSpin, { v: spin < 0.1 && Number(v) !== spin ? spin.toPrecision(2) : v });
+  return fill(L.ekman.valueSpin, { v: Number(v) === spin ? v : spin.toPrecision(3) });
 }
 
 /**
