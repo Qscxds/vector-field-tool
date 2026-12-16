@@ -26,10 +26,12 @@ import {
   PROFILES,
   profileAt,
   RHO,
+  slopeCurrentAt,
   solveProfile,
   spiralAt,
   surfaceSpeed,
   transport,
+  windShare,
   windStopAt,
   windStress,
   type LayerParams,
@@ -274,5 +276,134 @@ describe("the wind stops in a layer of depth H (slide 11)", () => {
       full = cMul(full, { re: Math.cos(-P.f * t), im: Math.sin(-P.f * t) });
       expect(cAbs(cSub(seriesAt(s, 0, t), full))).toBeLessThan(tail0 * Math.exp(-kq * t));
     }
+  });
+});
+
+describe("a wind that blew for a finite time (round 18)", () => {
+  const L: LayerParams = { A: 0.1, H: 100, f: F30, tau: 0.1 };
+  const T = 12 * 3600;
+  const s = layerSeries(L, MODE_TERMS, T);
+  const at = (z: number, t: number) => seriesAt(s, z, t);
+
+  it("finds the water at rest and gives mode n the part 1 − e^{λ_n T}", () => {
+    for (const z of [0, -40, -100]) {
+      expect(at(z, -T)).toEqual({ re: 0, im: 0 });
+      expect(at(z, -T - 3600)).toEqual({ re: 0, im: 0 });
+    }
+    // λ_0 T = −(2.4674011e-5 + 7.2921159e-5 i) · 43200 = −1.065917 − 3.150194 i: nearly half a turn, so
+    // 1 − e^{λ_0 T} = 1 + 0.344412 · (cos, sin)(0.008601) and the mode is LARGER than its steady size.
+    expect(cAbs(windShare(0, T, L))).toBeCloseTo(1.3444023, 7);
+    expect(windShare(3, Infinity, L)).toEqual({ re: 1, im: 0 });
+    expect(modeAmplitude(0, -T, L, T)).toBe(0);
+    expect(modeAmplitude(0, 0, L, T)).toBeCloseTo(1.3444023 * cAbs(modeCoefficient(0, L)), 8);
+    // 12 h later it has faded by e^{−1.065917} = 0.344412.
+    expect(modeAmplitude(0, T, L, T) / modeAmplitude(0, 0, L, T)).toBeCloseTo(0.344412, 6);
+  });
+
+  it("starts like water without a bottom: W(0, t) = (i τ/ρ) / √(π A) · ∫₀ᵗ e^{−i f s} s^{−1/2} ds", () => {
+    // The heat equation with a flux at the surface of a half-space (Ekman 1905); the bottom at 100 m is
+    // not felt after an hour: its part is of the size e^{−H²/(A t)} = e^{−27.8}. ∫ as a power series:
+    // Σ_j (−i f)^j t^{j + 1/2} / (j! (j + 1/2)), f t = 0.2625.
+    const t = 3600;
+    const halfSpace = (f: number): C => {
+      let sum: C = { re: 0, im: 0 };
+      let power: C = { re: Math.sqrt(t), im: 0 };
+      for (let j = 0; j < 20; j++) {
+        sum = cAdd(sum, cScale(power, 1 / (j + 0.5)));
+        power = cScale(cMul(power, { re: 0, im: -f }), t / (j + 1));
+      }
+      return cMul(cScale(windStress(0.1), 1 / (RHO * Math.sqrt(Math.PI * 0.1))), sum);
+    };
+    // On the equator 2 (τ/ρ) √(t / (π A)) = 1.951220e-4 · 107.0475 = 0.0208873 m/s, straight downwind.
+    close(halfSpace(0), { re: 0, im: 0.0208873 }, 1e-7);
+    close(seriesAt(layerSeries({ ...L, f: 0 }, MODE_TERMS, T), 0, -T + t), halfSpace(0), 1e-12);
+    // At 30° N the first hour turns it by only 5° to the right.
+    close(at(0, -T + t), halfSpace(F30), 1e-12);
+    expect(bearingRightOfNorth(at(0, -T + t))).toBeCloseTo(5.0108, 3);
+  });
+
+  it("obeys W_t = −i f W + A W_zz with the stress at the top while it blows, and none after the stop", () => {
+    for (const t of [-8 * 3600, -3600, 2 * 3600]) {
+      const z = -40;
+      const ht = 1;
+      const hz = 0.05;
+      const Wt = cScale(cSub(at(z, t + ht), at(z, t - ht)), 1 / (2 * ht));
+      const W = at(z, t);
+      const Wzz = cScale(cAdd(cSub(at(z + hz, t), cScale(W, 2)), at(z - hz, t)), 1 / (hz * hz));
+      const rhs = cAdd(cMul({ re: 0, im: -F30 }, W), cScale(Wzz, L.A));
+      expect(cAbs(cSub(Wt, rhs)) / (F30 * cAbs(W))).toBeLessThan(1e-4);
+      // ρ A W_z(0) = τ while the wind blows, 0 afterwards (one-sided difference over 1 mm).
+      const stress = cScale(cSub(at(0, t), at(-1e-3, t)), (RHO * L.A) / 1e-3);
+      close(stress, t < 0 ? windStress(0.1) : { re: 0, im: 0 }, 1e-4);
+      expect(cAbs(at(-100, t))).toBeLessThan(1e-15);
+    }
+  });
+
+  it("passes the stop without a jump", () => {
+    // At 30 m the changed stress is not felt for e^{−30²/(4 A t)}: nothing within a second.
+    close(at(-30, -0.5), at(-30, 0.5), 3e-6);
+    // At the surface the missing stress shows as 2 (τ/ρ) √(t / (π A)): 3.5e-9 m/s after 1e-10 s.
+    close(at(0, -1e-10), at(0, 0), 1e-8);
+  });
+
+  it("is the endless wind's layer after long enough: the rest is e^{−kT} of it", () => {
+    // T = 72 h: e^{−k T} = e^{−6.395504} = 1.6687e-3, and only mode 0 is left of the difference.
+    const long = layerSeries(L, MODE_TERMS, 72 * 3600);
+    const c0 = cAbs(modeCoefficient(0, L));
+    for (const z of [0, -50]) {
+      const missing = cAbs(cSub(seriesAt(long, z, 0), layerSteadyAt(z, L)));
+      expect(missing).toBeCloseTo(c0 * Math.exp(-6.395504) * Math.cos((Math.PI * -z) / 200), 8);
+    }
+  });
+});
+
+describe("the current a tilted sea keeps going (round 18)", () => {
+  const L = { A: 0.1, H: 100, f: F30 };
+  // 1 cm per 100 km on the Earth: g s = 9.82 · 1e-7 m/s².
+  const push = 9.82e-7;
+
+  it("solves 0 = −i f W + A W″ + i g s with no stress at the top and still water at −H", () => {
+    const h = 1e-2;
+    for (const z of [-10, -60]) {
+      const W = slopeCurrentAt(z, L, push);
+      const W2 = cScale(cAdd(cSub(slopeCurrentAt(z + h, L, push), cScale(W, 2)), slopeCurrentAt(z - h, L, push)), 1 / (h * h));
+      const left = cAdd(cAdd(cMul({ re: 0, im: -F30 }, W), cScale(W2, L.A)), { re: 0, im: push });
+      expect(cAbs(left) / push).toBeLessThan(1e-5);
+    }
+    expect(cAbs(slopeCurrentAt(-100, L, push))).toBeLessThan(1e-17);
+    expect(cAbs(cSub(slopeCurrentAt(0, L, push), slopeCurrentAt(-1e-3, L, push))) / 1e-3).toBeLessThan(1e-7);
+  });
+
+  it("runs straight downhill on the equator: g s (H² − z²) / (2A)", () => {
+    // 9.82e-7 · 10⁴ / 0.2 = 0.0491 m/s at the surface, 9.82e-7 · 6400 / 0.2 = 0.031424 m/s at 60 m.
+    const E = { ...L, f: 0 };
+    close(slopeCurrentAt(0, E, push), { re: 0, im: 0.0491 }, 1e-15);
+    close(slopeCurrentAt(-60, E, push), { re: 0, im: 0.031424 }, 1e-15);
+    // …and that is the limit of the formula as f → 0 (its first correction is of the size f H²/A = 1e-4).
+    const near = slopeCurrentAt(0, { ...L, f: 1e-9 }, push);
+    expect(cAbs(cSub(near, { re: 0, im: 0.0491 })) / 0.0491).toBeLessThan(1e-4);
+  });
+
+  it("runs 90° to the right of downhill far above the bottom, to the left in the south: g s / f", () => {
+    // 9.82e-7 / 7.2921159e-5 = 0.0134666 m/s; the bottom 2000 m below is not felt (e^{−2000/52.4}).
+    const deep = { ...L, H: 2000 };
+    close(slopeCurrentAt(0, deep, push), { re: 0.0134666, im: 0 }, 1e-7);
+    expect(bearingRightOfNorth(slopeCurrentAt(0, deep, push))).toBeCloseTo(90, 8);
+    expect(bearingRightOfNorth(slopeCurrentAt(0, { ...deep, f: -F30 }, push))).toBeCloseTo(-90, 8);
+    // In a layer of 100 m the south is the mirror image: east ↔ west.
+    const north = slopeCurrentAt(-20, L, push);
+    const south = slopeCurrentAt(-20, { ...L, f: -F30 }, push);
+    close(south, { re: -north.re, im: north.im }, 1e-17);
+  });
+});
+
+describe("another world's spin (round 18)", () => {
+  it("changes f and nothing else: f = 2Ω sin φ with that world's Ω", () => {
+    // Mars: 2π / (24.6229 · 3600) = 7.088236e-5, the Moon: 2π / (655.72 · 3600) = 2.661699e-6 rad/s.
+    expect(coriolisSI(30, 7.088236e-5)).toBeCloseTo(7.088236e-5, 18);
+    expect(coriolisSI(-90, 2.661699e-6)).toBeCloseTo(-5.323398e-6, 18);
+    expect(coriolisSI(0, 2.661699e-6)).toBe(0);
+    // d grows like 1/√Ω and so does the surface speed: at 30° on the Moon √(0.2 / 2.661699e-6) = 274.12 m.
+    expect(ekmanDepth(0.1, 2.661699e-6)).toBeCloseTo(274.1167, 3);
   });
 });

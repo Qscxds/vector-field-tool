@@ -10,6 +10,11 @@
  *   W_t = −i f W + A W_zz,  W_z(0) = 0,  W(−H) = 0    the wind has stopped (a layer of depth H)
  *   λ_n = −(2n + 1)² k − i f,  k = A π² / (4 H²),  φ_n = cos(μ_n z),  μ_n = (2n + 1) π / (2H)
  *
+ * Round 18 (AG) adds three things to that layer, all closed forms of the same modes: f on another world
+ * (its Ω), a wind that blew for a finite time T over water at rest (mode n reaches c_n (1 − e^{λ_n T})),
+ * and a sea tilted down to the north, where gravity pushes with g s (W_t = … + i g s: the modes and
+ * their λ_n stay, they fade to `slopeCurrentAt` instead of 0).
+ *
  * SI units throughout (s, m, m/s, m²/s, N/m²); the wind blows NORTH, τ = i τ₀, as on the slides.
  * For f < 0 (southern hemisphere) the slides' rule "replace i by −i and f by |f|" is what the formulas
  * below do with the signed f: m = √(i f / A) is taken with a positive real part.
@@ -17,15 +22,15 @@
  * Pure: closed forms, one fixed-step RK4 for the friction profiles that have no formula, and a
  * cosine series (with its remainder written in closed form) for the wind-stop modes.
  */
-import { cAdd, cDiv, cMul, cScale, OMEGA_PER_SECOND, type C } from "./physics";
+import { cAbs, cAdd, cDiv, cMul, cScale, OMEGA_PER_SECOND, type C } from "./physics";
 
 /** Density of seawater, kg/m³. */
 export const RHO = 1025;
 
-/** f = 2Ω sin φ in 1/s; exactly 0 on the equator. */
-export function coriolisSI(latDeg: number): number {
+/** f = 2Ω sin φ in 1/s (the Earth's Ω unless another world's is given); exactly 0 on the equator. */
+export function coriolisSI(latDeg: number, omega: number = OMEGA_PER_SECOND): number {
   if (latDeg === 0) return 0;
-  return 2 * OMEGA_PER_SECOND * Math.sin((latDeg * Math.PI) / 180);
+  return 2 * omega * Math.sin((latDeg * Math.PI) / 180);
 }
 
 const cExp = (z: C): C => {
@@ -218,32 +223,79 @@ export function modeCoefficient(n: number, p: LayerParams): C {
   return cDiv(cScale(windStress(p.tau), -2 / (RHO * p.H)), modeEigen(n, p));
 }
 
+/**
+ * The current a tilted sea keeps going for good. The surface falls toward the north by s per metre, so
+ * gravity pushes every layer north with `push` = g s (m/s²):
+ *   0 = −i f W + A W″ + i g s,  W′(0) = 0,  W(−H) = 0:   W = (g s / f) (1 − cosh(m z) / cosh(m H)).
+ * High above the bottom it runs 90° to the right of downhill in the north (to the left in the south); on
+ * the equator it runs straight downhill, W = i g s (H² − z²) / (2A).
+ */
+export function slopeCurrentAt(z: number, p: Pick<LayerParams, "A" | "H" | "f">, push: number): C {
+  if (p.f === 0) return { re: 0, im: (push * (p.H * p.H - z * z)) / (2 * p.A) };
+  const m = ekmanRoot(p.A, p.f);
+  const ratio = cDiv(cCosh(cScale(m, z)), cCosh(cScale(m, p.H)));
+  return cScale({ re: 1 - ratio.re, im: -ratio.im }, push / p.f);
+}
+
 /** Terms summed before the remainder takes over. */
 export const MODE_TERMS = 200;
 
-/** The coefficients of the wind-stop series, computed once per layer and wind. */
-export type LayerSeries = { p: LayerParams; k: number; c: C[]; mu: number[] };
+/**
+ * The wind-stop series, computed once per layer and wind. The wind blew for `blow` seconds over water
+ * at rest and stopped at t = 0 (Infinity: it had blown until nothing changed any more).
+ */
+export type LayerSeries = {
+  p: LayerParams;
+  k: number;
+  blow: number;
+  /** The steady current's coefficients c_n. */
+  c: C[];
+  /** The coefficients when the wind stops, c_n (1 − e^{λ_n T}); c itself after an endless wind. */
+  a: C[];
+  /** The same factor for the remainder, 1 − e^{λ_N T}. */
+  rest: C;
+  mu: number[];
+};
 
-export function layerSeries(p: LayerParams, terms = MODE_TERMS): LayerSeries {
+/** 1 − e^{λ_n s}: the part of its steady size that mode n has reached after s seconds of wind (1 for ever). */
+export function windShare(n: number, sec: number, p: Pick<LayerParams, "A" | "H" | "f">): C {
+  if (sec === Infinity) return { re: 1, im: 0 };
+  const l = modeEigen(n, p);
+  const e = cExp(cScale(l, sec));
+  return { re: 1 - e.re, im: -e.im };
+}
+
+export function layerSeries(p: LayerParams, terms = MODE_TERMS, blow = Infinity): LayerSeries {
   const c: C[] = [];
+  const a: C[] = [];
   const mu: number[] = [];
   for (let n = 0; n < terms; n++) {
-    c.push(modeCoefficient(n, p));
+    const cn = modeCoefficient(n, p);
+    c.push(cn);
+    a.push(blow === Infinity ? cn : cMul(cn, windShare(n, blow, p)));
     mu.push(modeMu(n, p.H));
   }
-  return { p, k: modeK(p.A, p.H), c, mu };
+  return { p, k: modeK(p.A, p.H), blow, c, a, rest: windShare(terms, blow, p), mu };
 }
 
 /**
- * W(z, t) after the wind stopped t seconds ago: Σ c_n cos(μ_n z) e^{λ_n t}. Every mode shares
- * e^{−i f t}; the modes from `terms` on are the closed-form remainder W_s − Σ_{n<N} c_n cos(μ_n z),
- * damped like mode N, the slowest of them. So t = 0 gives W_s exactly, and later the sum errs by at
- * most the remainder's size (under 2.5% of the surface current for every slider setting) times
- * e^{−(2N+1)² k t}, which falls by e within 10.1 s (A = 0.01, H = 200 m): exact to many digits from
- * a minute after the stop, and the page's clock moves in steps of 0.1 h = 360 s.
+ * W(z, t) for a wind that stopped t seconds ago. After an endless wind: Σ c_n cos(μ_n z) e^{λ_n t}. Every
+ * mode shares e^{−i f t}; the modes from `terms` on are the closed-form remainder
+ * W_s − Σ_{n<N} c_n cos(μ_n z), damped like mode N, the slowest of them. So t = 0 gives W_s exactly, and
+ * later the sum errs by at most the remainder's size (under 2.5% of the steady surface current for
+ * every slider setting) times e^{−(2N+1)² k t}, which falls by e within 10.1 s (A = 0.01, H = 200 m):
+ * exact to many digits from a minute after the stop, and the page's clock moves in steps of 0.1 h = 360 s.
+ *
+ * After a wind of T = `blow` seconds the same sum runs with c_n (1 − e^{λ_n T}). While it still blows
+ * (−T ≤ t < 0) the current is what the steady one lacks, W_s − Σ c_n cos(μ_n z) e^{λ_n (t + T)}, and
+ * before that the water is at rest.
  */
 export function seriesAt(s: LayerSeries, z: number, tSec: number): C {
-  const time = timeFactors(s, tSec);
+  const blowing = tSec < 0;
+  if (blowing && s.blow === Infinity) return layerSteadyAt(z, s.p);
+  if (blowing && tSec <= -s.blow) return { re: 0, im: 0 };
+  const time = timeFactors(s, blowing ? tSec + s.blow : tSec);
+  const coef = blowing ? s.c : s.a;
   let re = 0;
   let im = 0;
   let re0 = 0;
@@ -251,17 +303,16 @@ export function seriesAt(s: LayerSeries, z: number, tSec: number): C {
   const N = s.c.length;
   for (let n = 0; n < N; n++) {
     const cz = Math.cos(s.mu[n] * z);
-    const tr = s.c[n].re * cz;
-    const ti = s.c[n].im * cz;
-    re0 += tr;
-    im0 += ti;
-    re += tr * time.decay[n];
-    im += ti * time.decay[n];
+    re0 += s.c[n].re * cz;
+    im0 += s.c[n].im * cz;
+    re += coef[n].re * cz * time.decay[n];
+    im += coef[n].im * cz * time.decay[n];
   }
   const steady = layerSteadyAt(z, s.p);
-  re += (steady.re - re0) * time.tail;
-  im += (steady.im - im0) * time.tail;
-  return cMul({ re, im }, time.turn);
+  const left = { re: steady.re - re0, im: steady.im - im0 };
+  const remainder = blowing || s.blow === Infinity ? left : cMul(left, s.rest);
+  const W = cMul({ re: re + remainder.re * time.tail, im: im + remainder.im * time.tail }, time.turn);
+  return blowing ? { re: steady.re - W.re, im: steady.im - W.im } : W;
 }
 
 interface TimeFactors {
@@ -296,12 +347,16 @@ function timeFactors(s: LayerSeries, tSec: number): TimeFactors {
   return made;
 }
 
-export function windStopAt(z: number, tSec: number, p: LayerParams, terms = MODE_TERMS): C {
-  return seriesAt(layerSeries(p, terms), z, tSec);
+export function windStopAt(z: number, tSec: number, p: LayerParams, terms = MODE_TERMS, blow = Infinity): C {
+  return seriesAt(layerSeries(p, terms, blow), z, tSec);
 }
 
-/** The size of mode n at time t, |c_n| e^{−(2n+1)² k t}, m/s. */
-export function modeAmplitude(n: number, tSec: number, p: LayerParams): number {
-  const c = modeCoefficient(n, p);
-  return Math.hypot(c.re, c.im) * Math.exp(-(2 * n + 1) * (2 * n + 1) * modeK(p.A, p.H) * tSec);
+/**
+ * The size of mode n at time t, m/s: |c_n| |1 − e^{λ_n T}| e^{−(2n+1)² k t} once the wind has stopped
+ * (T = `blow`), |c_n| |1 − e^{λ_n (t + T)}| while it blows, 0 before.
+ */
+export function modeAmplitude(n: number, tSec: number, p: LayerParams, blow = Infinity): number {
+  const size = cAbs(modeCoefficient(n, p));
+  if (tSec < 0) return tSec <= -blow ? 0 : size * cAbs(windShare(n, tSec + blow, p));
+  return size * cAbs(windShare(n, blow, p)) * Math.exp(-(2 * n + 1) * (2 * n + 1) * modeK(p.A, p.H) * tSec);
 }
