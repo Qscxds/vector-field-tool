@@ -170,8 +170,9 @@ export function snapControls(c: EkmanControls, patch: Partial<EkmanControls>): E
   if (patch.profile !== undefined && PROFILE_ORDER.includes(patch.profile)) next.profile = patch.profile;
   if (patch.spin !== undefined) {
     next.spin = snapTo(patch.spin, RANGES.spin, c.spin);
-    // The slider can stop on the Earth's own rotation: then it is the Earth again, gravity included.
-    if (next.spin === WORLDS.earth.spin) next.world = "earth";
+    // Reaching the Earth's own rotation, or passing it, makes it the Earth again, gravity included: where the
+    // events of a fast drag happen to land must not decide whose gravity pulls.
+    if ((c.spin - WORLDS.earth.spin) * (next.spin - WORLDS.earth.spin) <= 0) next.world = "earth";
   }
   // A preset's own rotation lies between the slider's steps (0.972, 0.0365).
   if (patch.world !== undefined && WORLD_ORDER.includes(patch.world)) {
@@ -355,9 +356,10 @@ export type StopsModel = {
   /** The tilted sea: gravity's push g s (m/s²) and the current it keeps going; null on a flat sea. */
   slope: SlopeModel | null;
   /**
-   * No current of these settings is faster than this, m/s, at any depth and time and for EVERY duration of
-   * the wind: the scale of the picture must not change with the clock or the duration. With a tilted
-   * sea it is the sum of the two fastest, which the turning current comes near once a turn.
+   * No current on this clock is faster than this, m/s, at any depth and time: the wind's fastest (the steady
+   * current the clock starts with after an endless wind, else the largest while the wind blows; lib/ocean/
+   * ekman `layerPeak`) and, with a tilted sea, the tilt's fastest added to it, which the turning current
+   * comes near once a turn. The picture's scale follows the settings, never the clock.
    */
   strongest: number;
 };
@@ -370,7 +372,8 @@ export type SlopeModel = {
   surfaceAngle: number;
 };
 
-export function stopsModel(c: StopsControls): StopsModel {
+/** `g`: the gravity that pulls on a tilted sea, m/s²: the world's own, or one on its way there (`glideStep`). */
+export function stopsModel(c: StopsControls, g: number = WORLDS[c.world].g): StopsModel {
   const f = coriolisOf(c);
   const params: LayerParams = { A: c.A, H: c.H, f, tau: windStressFromSpeed(c.wind) };
   const k = modeK(c.A, c.H);
@@ -381,7 +384,7 @@ export function stopsModel(c: StopsControls): StopsModel {
     const l = modeEigen(n, params);
     modes.push({ n, lambda: { re: l.re * 3600, im: l.im * 3600 }, efold: 1 / ((2 * n + 1) * (2 * n + 1) * k * 3600) });
   }
-  const push = WORLDS[c.world].g * c.tilt * TILT_UNIT;
+  const push = g * c.tilt * TILT_UNIT;
   const slopeAt = (depth: number) => slopeCurrentAt(-depth, params, push);
   const slope: SlopeModel | null =
     push > 0 ? { push, at: slopeAt, surfaceSpeed: cAbs(slopeAt(0)), surfaceAngle: bearingRightOfNorth(slopeAt(0)) } : null;
@@ -414,7 +417,7 @@ export function stopsModel(c: StopsControls): StopsModel {
     share: blow === Infinity ? null : cAbs(windShare(0, blow, params)),
     modes,
     slope,
-    strongest: layerPeak(params, RANGES.blow.max * 3600) + (slope ? slopePeak(params, push) : 0),
+    strongest: layerPeak(params, blow) + (slope ? slopePeak(params, push) : 0),
   };
 }
 
@@ -470,8 +473,15 @@ export function exploreFromStops(c: Pick<EkmanControls, "lat" | "A" | "H" | "spi
 // ---------------------------------------------------------------------------------------------
 // A picture on its way to new settings.
 
-/** The two settings whose steps are large enough to see: a preset's rotation, and the wind (τ ∝ U²). */
-export type Gliding = Pick<EkmanControls, "spin" | "wind">;
+/**
+ * What glides: a preset's rotation and gravity, and the wind (τ ∝ U²), whose steps are coarse around the
+ * defaults. Latitude and friction follow the hand (a glide through the equator would pass f = 0).
+ */
+export type Gliding = Pick<EkmanControls, "spin" | "wind"> & { g: number };
+
+export function glidingOf(c: Pick<EkmanControls, "spin" | "wind" | "world">): Gliding {
+  return { spin: c.spin, wind: c.wind, g: WORLDS[c.world].g };
+}
 
 /** Seconds in which a small step shrinks by e. */
 const GLIDE_TIME = 0.09;
@@ -479,12 +489,14 @@ const GLIDE_TIME = 0.09;
 const GLIDE_SPEED = 6;
 /** The rotation glides between 0.01 and 2; to and from 0 it passes through 0.01. */
 const SPIN_FLOOR = RANGES.spin.step;
+/** Gravity's way counts 1.8 times: the Moon's (a factor 6.06) then arrives with its rotation (a factor 27.4). */
+const GRAVITY_WEIGHT = 1.8;
 
 /**
  * `dt` seconds further on the way from `shown` to `target`. The SETTINGS move, not the scale: every frame
- * is the true picture of some rotation and wind, and the rings can be seen sliding in. From the Earth to
- * the Moon (a factor 27) it takes 0.9 s, a slider's step a tenth of a second. Returns `target`'s own values
- * once the rest is under 0.4%.
+ * is the true picture of some rotation, gravity and wind, and the rings can be seen sliding in. From the
+ * Earth to the Moon (a factor 27) it takes 0.9 s, a slider's step a tenth of a second. Returns `target`'s
+ * own values once the rest is under 0.4%.
  */
 export function glideStep(shown: Gliding, target: Gliding, dt: number): Gliding {
   const move = (from: number, to: number, weight: number) => {
@@ -497,6 +509,7 @@ export function glideStep(shown: Gliding, target: Gliding, dt: number): Gliding 
   return {
     spin: spin === SPIN_FLOOR && target.spin < SPIN_FLOOR ? target.spin : spin,
     wind: shown.wind === target.wind ? target.wind : move(shown.wind, target.wind, 2),
+    g: shown.g === target.g ? target.g : move(shown.g, target.g, GRAVITY_WEIGHT),
   };
 }
 

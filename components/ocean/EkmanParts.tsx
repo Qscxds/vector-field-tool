@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode } f
 import { fill, type LabelTable } from "@/lib/labels";
 import { spinNoteText, spinText, worldName } from "@/lib/labels-ekman";
 import { CAMERA_3D, CAMERA_ABOVE, isAbove, ZOOM_STEP, type Camera } from "@/lib/ocean/column";
-import { glideStep, presetOf, RANGES, snapControls, type EkmanAction, type EkmanControls, type Gliding } from "@/lib/ocean/ekman-lab";
+import { glideStep, glidingOf, presetOf, RANGES, snapControls, type EkmanAction, type EkmanControls, type Gliding } from "@/lib/ocean/ekman-lab";
 import { trimFixed } from "@/lib/ocean/format";
 import { WORLD_ORDER } from "@/lib/ocean/worlds";
 import { Hold, noFocus, Slider } from "./ui";
@@ -21,6 +21,9 @@ export function RotationControl({ L, c, dispatch, per }: { L: LabelTable; c: Ekm
   const e = L.ekman;
   const note = (of: EkmanControls) => <p className="oc-aside">{spinNoteText(L, of, per)}</p>;
   const preset = presetOf(c);
+  // Held as tall as the longest text: a preset's, at a latitude where f has its sign and all its digits
+  // (on the equator "f = 0" is a line shorter, and the sliders below would hop as the latitude passes it).
+  const longest = WORLD_ORDER.map((id) => note(snapControls({ ...c, lat: -1 }, { world: id })));
   return (
     <Slider
       label={e.sliderSpin}
@@ -28,7 +31,7 @@ export function RotationControl({ L, c, dispatch, per }: { L: LabelTable; c: Ekm
       {...RANGES.spin}
       output={spinText(L, c.spin)}
       onChange={(v) => dispatch({ type: "controls", patch: { spin: v } })}
-      note={<Hold variants={WORLD_ORDER.map((id) => note(snapControls(c, { world: id })))}>{note(c)}</Hold>}
+      note={<Hold variants={longest}>{note(c)}</Hold>}
     >
       <div className="oc-switch" role="group" aria-label={e.spinPresetsAria}>
         {WORLD_ORDER.map((id) => (
@@ -41,17 +44,21 @@ export function RotationControl({ L, c, dispatch, per }: { L: LabelTable; c: Ekm
   );
 }
 
+/** The controls a picture is drawn with, and the gravity that pulls on its tilted sea. */
+export type Drawn = EkmanControls & { g: number };
+
 /**
  * The controls the picture is drawn with: on their way to `c` (lib/ocean/ekman-lab `glideStep`) after a
  * preset or a step of the wind, else `c` itself. Words and numbers beside the picture use `c`.
  */
-export function useGlide(c: EkmanControls): EkmanControls {
-  const [shown, setShown] = useState<Gliding>(() => ({ spin: c.spin, wind: c.wind }));
-  const target = useRef<Gliding>(shown);
+export function useGlide(c: EkmanControls): Drawn {
+  const to = useMemo(() => glidingOf(c), [c]);
+  const [shown, setShown] = useState<Gliding>(to);
+  const target = useRef<Gliding>(to);
   useEffect(() => {
-    target.current = { spin: c.spin, wind: c.wind };
-  }, [c.spin, c.wind]);
-  const moving = shown.spin !== c.spin || shown.wind !== c.wind;
+    target.current = to;
+  }, [to]);
+  const moving = shown.spin !== to.spin || shown.wind !== to.wind || shown.g !== to.g;
   // One loop for as long as the picture lags, however often the target moves meanwhile: a loop begun anew
   // at every step of a dragged slider would never get a frame's time to move in.
   useEffect(() => {
@@ -69,7 +76,7 @@ export function useGlide(c: EkmanControls): EkmanControls {
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [moving]);
-  return useMemo(() => (moving ? { ...c, ...shown } : c), [c, shown, moving]);
+  return useMemo(() => ({ ...c, ...(moving ? shown : to) }), [c, shown, to, moving]);
 }
 
 /** A row of buttons of which one is on, in the controls column. */
@@ -85,7 +92,7 @@ export function Choice({ label, note, children }: { label: string; note?: string
   );
 }
 
-/** Over the column: 3D or from above, and the zoom (the only thing that changes the scale; its value resets it). */
+/** Over the column: 3D or from above, and the zoom (the only thing that changes the picture's size; its value resets it). */
 export function ColumnBar({ L, camera, dispatch }: { L: LabelTable; camera: Camera; dispatch: Dispatch<EkmanAction> }) {
   const e = L.ekman;
   const above = isAbove(camera);

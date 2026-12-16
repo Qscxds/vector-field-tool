@@ -9,9 +9,10 @@
  * Round 18's variables: how long the wind blew before it stopped (then the clock starts with the wind, at
  * −T) and a tilted sea, the one place where gravity acts: it keeps a current going (dotted) to which the
  * modes fade. Round 19: the rotation is a slider with the worlds as presets, and the rings on the sea hold
- * the fastest current of the settings at any time, so the scale never moves with the clock or the duration.
+ * the fastest current of the whole clock, so the scale follows the settings and never moves with the clock.
  *
- * No Ekman depth here: after the stop the shape in depth is the modes', set by H alone.
+ * No Ekman depth here: it belongs to the steady spiral. H alone sets each mode's shape, and some hours after
+ * the stop only the slowest is left; at the stop the mix of the modes still depends on A and f.
  */
 import { useCallback, useMemo, type Dispatch } from "react";
 import { fill, type LabelTable } from "@/lib/labels";
@@ -31,6 +32,7 @@ import {
 import { latitudeText } from "@/lib/labels-ocean";
 import { rimSpeed } from "@/lib/ocean/column";
 import { BLOW_SLIDER, blowFromSlider, blowToSlider, exploreFromStops, RANGES, STOPS_END, stopsModel, type EkmanAction, type EkmanState } from "@/lib/ocean/ekman-lab";
+import { WORLDS } from "@/lib/ocean/worlds";
 import type { Controls } from "@/lib/ocean/experiments";
 import { fixed, trimFixed } from "@/lib/ocean/format";
 import { cAbs } from "@/lib/ocean/physics";
@@ -58,8 +60,11 @@ export function WindStops({
   // The pictures glide to new settings; their own words say what they show on the way.
   const drawn = useGlide(s.controls);
   const shown = useMemo(
-    () => (drawn.wind === wind && drawn.spin === spin ? model : stopsModel({ lat, A, wind: drawn.wind, H, spin: drawn.spin, world, blow, tilt })),
-    [drawn.wind, drawn.spin, lat, A, wind, H, spin, world, blow, tilt, model],
+    () =>
+      drawn.wind === wind && drawn.spin === spin && drawn.g === WORLDS[world].g
+        ? model
+        : stopsModel({ lat, A, wind: drawn.wind, H, spin: drawn.spin, world, blow, tilt }, drawn.g),
+    [drawn.wind, drawn.spin, drawn.g, lat, A, wind, H, spin, world, blow, tilt, model],
   );
   const t = s.t;
   const simulator = exploreFromStops(s.controls);
@@ -219,7 +224,7 @@ export function WindStops({
               ) : null}
             </tbody>
           </table>
-          <Hold variants={[oneLayer(fill(e.oneLayerLine, { k: "0.00888", f: "−0.00958", T: "2393" })), oneLayer(fill(e.oneLayerEquator, { k: "0.00888" }))]}>{oneLayer(oneLayerText(L, model))}</Hold>
+          <Hold variants={[oneLayer(fill(e.oneLayerLine, { k: "0.00888", f: "−0.0000916", T: "68571" })), oneLayer(fill(e.oneLayerEquator, { k: "0.00888" }))]}>{oneLayer(oneLayerText(L, model))}</Hold>
           <Hold variants={[open(null), shut(e.simulatorOutOfRange), shut(e.simulatorEarthOnly)]}>
             {simulator ? open(simulator) : shut(spin === 1 ? e.simulatorOutOfRange : e.simulatorEarthOnly)}
           </Hold>

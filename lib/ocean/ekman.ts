@@ -365,22 +365,24 @@ function peak(f: (x: number) => number, end: number, n: number): number {
 }
 
 /**
- * The fastest current a wind can make in the layer, m/s, whatever time it blows: the steady one, or one of
- * the first `sec` seconds of a wind over water at rest, which overshoots while it turns (4.82 cm/s against
- * 3.73 at the defaults).
+ * The fastest current the wind makes in the layer on the wind-stop clock, m/s. After an endless wind
+ * (`sec` = Infinity) the clock starts at the stop, with the steady current. Otherwise it starts with the
+ * wind, over water at rest, and the fastest is the largest of the `sec` seconds the wind blows: the growing
+ * current overshoots while it turns (4.82 cm/s after 8.7 h against 3.73 steady at the defaults; a wind of
+ * 3 h only reaches 3.51).
  *
  * It is always at the surface: V = W e^{i f t} obeys V_t = A V_zz, so |V| takes its maximum over depth and
  * time where the water is driven, at z = 0; and once the wind has stopped nothing drives it any more and
  * the maximum only falls. In time it comes within the first turn: the growing current is
- * W_s − e^{−i f t} D(t) with |D| falling from |W_s| to 0, so the sum is never again as large as when its
- * two terms first point the same way, about half a turn after the wind began.
+ * W_s − e^{−i f t} D(t), and every mode's part of D lies in one quadrant, so |D| only falls and D by itself
+ * turns less than a quarter: the two terms point the same way before three quarters of a turn, and the sum
+ * is never again as large as then. Without rotation the current only grows: the largest is the last.
  */
 export function layerPeak(p: LayerParams, sec: number, terms = MODE_TERMS): number {
-  const steady = cAbs(layerSteadyAt(0, p));
-  if (p.f === 0) return steady;
+  if (sec === Infinity) return cAbs(layerSteadyAt(0, p));
   const series = layerSeries(p, terms, sec);
-  const end = Math.min(sec, (2 * Math.PI) / Math.abs(p.f));
-  return Math.max(steady, peak((t) => cAbs(seriesAt(series, 0, t - sec)), end, 64));
+  const end = p.f === 0 ? sec : Math.min(sec, (2 * Math.PI) / Math.abs(p.f));
+  return peak((t) => cAbs(seriesAt(series, 0, t - sec)), end, 64);
 }
 
 /** The fastest current a tilted sea keeps going, m/s: the largest |slopeCurrentAt| over the depth. */

@@ -10,7 +10,8 @@
  *
  * Why the rings slide instead of the rim stepping through 5, 10, 20, 50: with steps a faster current is
  * often drawn SHORTER (at a wind of 9 m/s an arrow of 91% of the disc, at 10 m/s one of 56%), in 31% of
- * all pairs of wind settings. Sliding, a faster current is never drawn shorter.
+ * all pairs of wind settings. Sliding, the fastest current of the settings is never drawn shorter when it
+ * gets faster.
  *
  * Model units: the disc's radius is 1, x east, y north, z up, the surface centre at the origin. The
  * camera is orthographic. Pure: components/ocean/draw3d only draws.
@@ -51,7 +52,7 @@ export type Ring = {
  * The spacings of the rings in tenths of a cm/s: 0.1, 0.5, 1, 5, 10, 50, 100, 500, 1000, 2000 cm/s. Each is
  * a multiple of the one before, so a ring of a wider spacing is also one of every narrower spacing: none
  * ever moves off its number when a spacing comes or goes. (After 1000 comes 2000, not 5000: four digits
- * need more room. The sliders' fastest current is 5963 cm/s, next to the equator and almost without rotation.)
+ * need more room. The sliders' fastest current is 5962 cm/s, next to the equator and almost without rotation.)
  */
 const RING_STEPS: readonly number[] = [1, 5, 10, 50, 100, 500, 1000, 5000, 10000, 20000];
 const DISC_TENTHS = 50;

@@ -21,6 +21,7 @@ import {
   ekmanReducer,
   exploreFromStops,
   glideStep,
+  glidingOf,
   initialEkmanState,
   isReference,
   labEntry,
@@ -115,8 +116,13 @@ describe("the controls", () => {
     // Dragged on from there no preset is on, and the sea keeps the Moon's gravity…
     const between = snap(moon, { spin: 0.04 });
     expect([between.spin, between.world, presetOf(between)]).toEqual([0.04, "moon", null]);
-    // …until the slider stands on the Earth's own rotation.
+    // …until the slider stands on the Earth's own rotation, or a fast drag passes it without stopping there.
     expect(snap(between, { spin: 1 })).toEqual(EKMAN_DEFAULTS);
+    expect(snap(between, { spin: 1.5 })).toEqual({ ...EKMAN_DEFAULTS, spin: 1.5 });
+    expect(snap(snap(on("mars"), { spin: 0.5 }), { spin: 1.03 }).world).toBe("earth");
+    // From the Earth downwards it stays the Earth, and below 1 a preset's gravity is not lost by moving on.
+    expect(snap(EKMAN_DEFAULTS, { spin: 0.5 }).world).toBe("earth");
+    expect(snap(between, { spin: 0.99 }).world).toBe("moon");
   });
 });
 
@@ -136,8 +142,8 @@ describe("the steady wind", () => {
     expect(m.rows.map((r) => Math.round(r.angle))).toEqual([45, 102, 160, 225]);
     expect(m.surfaceAngle).toBe(45);
     expect(m.transportAngle).toBe(90);
-    // M = τ/(ρ f) = 0.09984 / 0.074744188 = 1.335759 m²/s.
-    expect(cAbs(m.M)).toBeCloseTo(1.335759, 5);
+    // M = τ/(ρ f) = 0.09984 / 0.074744188 = 1.335756 m²/s.
+    expect(cAbs(m.M)).toBeCloseTo(1.335756, 5);
   });
 
   it("goes deeper and faster where the world turns slowly, at the same angles", () => {
@@ -149,7 +155,7 @@ describe("the steady wind", () => {
     expect(moon.rows.map((r) => Math.round(r.angle))).toEqual([45, 102, 160, 225]);
     expect(cAbs(moon.M)).toBeCloseTo(36.595, 3);
     expect(moon.transportAngle).toBe(90);
-    // Mars turns almost like the Earth: 2π/88642.44 gives M = 1.374177 instead of 1.335759 m²/s.
+    // Mars turns almost like the Earth: 2π/88642.44 gives M = 1.374177 instead of 1.335756 m²/s.
     expect(cAbs(spiralModel(on("mars"))!.M)).toBeCloseTo(1.374177, 5);
   });
 
@@ -346,16 +352,24 @@ describe("the wind stops", () => {
     expect(fast.yMin).toBe(-fast.yMax);
   });
 
-  it("knows its fastest current, whatever the duration and the clock (round 19)", () => {
-    // 4.82104 cm/s: the overshoot of a wind over water at rest (ekman.test.ts), though the endless wind's
-    // current has 3.73259. A tilt of 3 cm per 100 km adds its own fastest, 4.604707.
+  it("knows the fastest current of its clock, which the scale follows (round 19)", () => {
+    // ekman.test.ts: after an endless wind the clock starts with the steady 3.73259 cm/s; a wind of 1 h
+    // reaches 2.07901, of 3 h 3.51338, and from 8.697 h on the overshoot of 4.82104 is on the clock.
     const cm = (patch: Partial<EkmanControls>) => stopsModel({ ...EKMAN_DEFAULTS, ...patch }).strongest * 100;
-    expect([1, 12, 72, Infinity].map((blow) => cm({ blow }))).toEqual([1, 1, 1, 1].map(() => expect.closeTo(4.82104, 3)));
-    expect(cm({ tilt: 3 })).toBeCloseTo(9.425747, 3);
+    expect([1, 3, 12, 72, Infinity].map((blow) => cm({ blow }))).toEqual([2.07901, 3.51338, 4.82104, 4.82104, 3.73259].map((v) => expect.closeTo(v, 3)));
+    // A tilt of 3 cm per 100 km adds its own fastest, 4.604707: 8.337295.
+    expect(cm({ tilt: 3 })).toBeCloseTo(8.337295, 3);
     expect(cm({ spin: 0 })).toBeCloseTo(9.740488, 5);
+    // The Moon's rotation after 12 h of wind: 7.01727 (the Earth's 4.82104): the faster one has the wider scale.
+    expect(cm({ blow: 12, spin: 0.036501 })).toBeCloseTo(7.01727, 3);
+    // Gravity on its way from one world to another (a glide): the tilt's part goes with g, 4.604707 · 5/9.82.
+    expect(stopsModel({ ...EKMAN_DEFAULTS, tilt: 3 }, 5).strongest * 100).toBeCloseTo(3.732588 + 2.344555, 3);
     // Nothing the clock shows is faster, at any depth: 12 h of wind, a tilted sea, 48 h after it.
     const m = stopsModel({ ...EKMAN_DEFAULTS, blow: 12, tilt: 1.5, lat: 60 });
     for (let t = -12; t <= 48; t += 0.5) for (let depth = 0; depth < 100; depth += 10) expect(cAbs(m.at(depth, t))).toBeLessThan(m.strongest);
+    // After an endless wind the fastest is the stop itself: the surface arrow starts on the rim.
+    const steady = stopsModel(EKMAN_DEFAULTS);
+    expect(cAbs(steady.at(0, 0))).toBeCloseTo(steady.strongest, 12);
   });
 
   it("hands its slowest mode to the simulator when the explore slider reaches it", () => {
@@ -369,41 +383,51 @@ describe("the wind stops", () => {
 });
 
 describe("a picture on its way to new settings (round 19)", () => {
-  const earth = { spin: 1, wind: 8 };
-  const moon = { spin: WORLDS.moon.spin, wind: 8 };
+  const earth = { spin: 1, wind: 8, g: WORLDS.earth.g };
+  const moon = { spin: WORLDS.moon.spin, wind: 8, g: WORLDS.moon.g };
 
   it("covers a preset's way at a steady pace and a slider's step at once", () => {
-    // ln 0.0365011 = −3.3104: at 6 per second, 0.1 s give e^{−0.6} = 0.548812.
-    expect(glideStep(earth, moon, 0.1)).toEqual({ spin: expect.closeTo(0.548812, 6), wind: 8 });
+    // ln 0.0365011 = −3.3104: at 6 per second, 0.1 s give e^{−0.6} = 0.548812. Gravity's way counts 1.8
+    // times (1.8 ln(1.62/9.82) = −3.2436): 9.82 e^{−0.6/1.8} = 7.03634 m/s².
+    expect(glideStep(earth, moon, 0.1)).toEqual({ spin: expect.closeTo(0.548812, 6), wind: 8, g: expect.closeTo(7.03634, 5) });
     // One step of the slider: ln 1.01 · (1 − e^{−(1/60)/0.09}) = 0.00995033 · 0.169050 = 0.00168210.
-    expect(glideStep(earth, { spin: 1.01, wind: 8 }, 1 / 60).spin).toBeCloseTo(1.0016835, 7);
+    expect(glideStep(earth, { ...earth, spin: 1.01 }, 1 / 60).spin).toBeCloseTo(1.0016835, 7);
     // The wind's pull goes like U²: 2 ln(25/8) is 2.28, so 0.1 s give 8 e^{0.3} = 10.79887 m/s.
-    expect(glideStep(earth, { spin: 1, wind: 25 }, 0.1)).toEqual({ spin: 1, wind: expect.closeTo(10.79887, 5) });
+    expect(glideStep(earth, { ...earth, wind: 25 }, 0.1)).toEqual({ ...earth, wind: expect.closeTo(10.79887, 5) });
+    expect(glidingOf(on("moon"))).toEqual(moon);
+    expect(glidingOf(snapControls(on("moon"), { spin: 0.5 }))).toEqual({ spin: 0.5, wind: 8, g: WORLDS.moon.g });
   });
 
   it("arrives exactly, from the Earth to the Moon in 0.9 s, without passing it", () => {
     let s = earth;
     let frames = 0;
-    while (s.spin !== moon.spin) {
+    let gravity = 0;
+    while (s.spin !== moon.spin || s.g !== moon.g) {
       const next = glideStep(s, moon, 1 / 60);
-      expect(next.spin).toBeLessThan(s.spin);
+      if (s.spin !== moon.spin) expect(next.spin).toBeLessThan(s.spin);
       expect(next.spin).toBeGreaterThanOrEqual(moon.spin);
+      if (s.g !== moon.g) expect(next.g).toBeLessThan(s.g);
+      expect(next.g).toBeGreaterThanOrEqual(moon.g);
       s = next;
       frames++;
+      if (s.g !== moon.g) gravity = frames;
     }
     // (3.3104 − 0.54) / 6 = 0.462 s at the steady pace, then 0.09 ln(0.54 / 0.004) = 0.441 s.
     expect(frames / 60).toBeGreaterThan(0.85);
     expect(frames / 60).toBeLessThan(0.97);
+    // Gravity: (3.2436 − 0.54) / 6 + 0.441 = 0.89 s, with the rotation.
+    expect(gravity / 60).toBeGreaterThan(0.83);
+    expect(gravity / 60).toBeLessThan(0.95);
     expect(s).toEqual(moon);
   });
 
   it("goes to no rotation and back through the slider's smallest step", () => {
-    expect(glideStep({ spin: 0.01, wind: 8 }, { spin: 0, wind: 8 }, 1 / 60).spin).toBe(0);
+    expect(glideStep({ ...earth, spin: 0.01 }, { ...earth, spin: 0 }, 1 / 60).spin).toBe(0);
     // 0.01 e^{0.6} = 0.018221.
-    expect(glideStep({ spin: 0, wind: 8 }, earth, 0.1).spin).toBeCloseTo(0.018221, 6);
+    expect(glideStep({ ...earth, spin: 0 }, earth, 0.1).spin).toBeCloseTo(0.018221, 6);
     let s = earth;
-    for (let i = 0; i < 100; i++) s = glideStep(s, { spin: 0, wind: 8 }, 1 / 60);
-    expect(s).toEqual({ spin: 0, wind: 8 });
+    for (let i = 0; i < 100; i++) s = glideStep(s, { ...earth, spin: 0 }, 1 / 60);
+    expect(s).toEqual({ ...earth, spin: 0 });
     expect(glideStep(earth, earth, 1 / 60)).toEqual(earth);
   });
 });

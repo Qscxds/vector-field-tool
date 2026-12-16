@@ -426,11 +426,12 @@ describe("another world's spin (round 18)", () => {
 });
 
 describe("the fastest current of a layer (round 19)", () => {
-  // Expected values from the method of images, outside this repository: the current that grows from rest is
-  // (τ/ρ) i ∫₀ˢ K(x) e^{−ifx} dx at the surface, K = (πAx)^{−1/2} (1 + 2 Σ (−1)^m e^{−m²H²/(Ax)}).
+  // Expected values from two methods outside this repository that agree to nine digits. The current that
+  // grows from rest is, at the surface, the cosine series W_s + Σ (2iτ/(ρHλ_n)) e^{λ_n s}, and by the method
+  // of images (τ/ρ) i ∫₀ˢ K(x) e^{−ifx} dx with K = (πAx)^{−1/2} (1 + 2 Σ (−1)^m e^{−m²H²/(Ax)}).
   const tau = 0.09984;
-  const HOURS72 = 72 * 3600;
-  const peakCm = (p: Partial<LayerParams>) => layerPeak({ A: 0.1, H: 100, f: F30, tau, ...p }, HOURS72) * 100;
+  const peakCm = (p: Partial<LayerParams>, hours = 72) => layerPeak({ A: 0.1, H: 100, f: F30, tau, ...p }, hours * 3600) * 100;
+  const MOON = F30 * 0.036501;
 
   it("is the overshoot of a wind over water at rest where the layer turns fast", () => {
     // 30° N: 4.82104 cm/s after 8.697 h (the steady current is 3.73259); the pole 3.42307 after 4.375 h;
@@ -442,21 +443,33 @@ describe("the fastest current of a layer (round 19)", () => {
     expect(peakCm({ f: -F30 })).toBeCloseTo(4.82104, 3);
   });
 
-  it("is the steady current where it grows without turning past it", () => {
-    // The Moon's f: 9.67735 after 72 h, still under the steady 9.68729. Without rotation τH/(ρA) = 9.74049.
-    expect(peakCm({ f: F30 * 0.036501 })).toBeCloseTo(9.68729, 4);
-    expect(peakCm({ f: 0 })).toBeCloseTo(9.740488, 5);
+  it("is the last moment of a wind that stops before the overshoot, or never turns past it", () => {
+    // 30° N: 2.07901 cm/s after 1 h, 3.51338 after 3 h, 4.80514 after 8 h; from 8.697 h on the overshoot.
+    expect([1, 3, 8, 12].map((h) => peakCm({}, h))).toEqual([2.07901, 3.51338, 4.80514, 4.82104].map((v) => expect.closeTo(v, 3)));
+    // The Moon's f: 7.01727 after 12 h and 9.67735 after 72 h, still under the steady 9.68729.
+    expect(peakCm({ f: MOON }, 12)).toBeCloseTo(7.01727, 3);
+    expect(peakCm({ f: MOON })).toBeCloseTo(9.67735, 3);
+    // Without rotation it only grows: 9.72731 after 72 h, under τH/(ρA) = 9.74049.
+    expect(peakCm({ f: 0 })).toBeCloseTo(9.72731, 3);
   });
 
-  it("is passed at no depth and no time, for any duration of the wind", () => {
-    for (const [A, H, f] of [[0.1, 100, F30], [0.02, 60, -2 * F30], [0.3, 200, 0.3 * F30]] as const) {
+  it("is the steady current after an endless wind, which the clock starts with", () => {
+    expect(peakCm({}, Infinity)).toBeCloseTo(3.732588, 5);
+    expect(peakCm({ f: MOON }, Infinity)).toBeCloseTo(9.687287, 5);
+    expect(peakCm({ f: 0 }, Infinity)).toBeCloseTo(9.740488, 5);
+  });
+
+  it("is passed at no depth and no time of its own clock", () => {
+    for (const [A, H, f] of [[0.1, 100, F30], [0.02, 60, -2 * F30], [0.3, 200, 0.3 * F30], [0.1, 100, MOON], [0.05, 150, 0]] as const) {
       const p: LayerParams = { A, H, f, tau };
-      const most = layerPeak(p, HOURS72) * (1 + 2e-5);
-      for (const blow of [1, 5, 9, 12, 30, 72, Infinity]) {
+      for (const blow of [1, 3, 5, 9, 12, 30, 72, Infinity]) {
+        const most = layerPeak(p, blow * 3600) * (1 + 2e-5);
         const s = layerSeries(p, MODE_TERMS, blow * 3600);
-        for (let h = Number.isFinite(blow) ? -blow : 0; h <= 48; h += 0.5) {
+        for (let h = Number.isFinite(blow) ? -blow : 0; h <= 48; h += 0.25) {
           for (const z of [0, -0.03, -0.1, -0.3, -0.6]) expect(cAbs(seriesAt(s, z * H, h * 3600))).toBeLessThanOrEqual(most);
         }
+        // The first seconds after the stop, where the series' tail is only approximate.
+        for (const sec of [1, 5, 20, 60, 300]) expect(cAbs(seriesAt(s, 0, sec))).toBeLessThanOrEqual(most);
       }
     }
   });

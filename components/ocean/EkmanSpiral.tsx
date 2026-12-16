@@ -50,7 +50,8 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
     () => (drawn.wind === wind && drawn.spin === spin ? model : spiralModel({ lat, A, wind: drawn.wind, profile, spin: drawn.spin })),
     [drawn.wind, drawn.spin, lat, A, wind, profile, spin, model],
   );
-  const dashed = model && !isReference({ lat, A, wind, profile, spin }) ? REFERENCE_MODEL.at : null;
+  // The slides' case stays dashed until the picture has arrived on it, not only until the click.
+  const dashed = shown && !isReference(drawn) ? REFERENCE_MODEL.at : null;
 
   const draw = useCallback<Draw>(
     (ctx, w, h) =>
