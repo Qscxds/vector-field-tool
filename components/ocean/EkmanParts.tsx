@@ -49,7 +49,7 @@ export type Drawn = EkmanControls & { g: number };
 
 /**
  * The controls the picture is drawn with: on their way to `c` (lib/ocean/ekman-lab `glideStep`) after a
- * preset or a step of the wind, else `c` itself. Words and numbers beside the picture use `c`.
+ * preset or a step of the rotation or the wind, else `c` itself. Words and numbers beside the picture use `c`.
  */
 export function useGlide(c: EkmanControls): Drawn {
   const to = useMemo(() => glidingOf(c), [c]);

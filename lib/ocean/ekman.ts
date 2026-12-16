@@ -283,7 +283,7 @@ export function layerSeries(p: LayerParams, terms = MODE_TERMS, blow = Infinity)
  * W(z, t) for a wind that stopped t seconds ago. After an endless wind: Σ c_n cos(μ_n z) e^{λ_n t}. Every
  * mode shares e^{−i f t}; the modes from `terms` on are the closed-form remainder
  * W_s − Σ_{n<N} c_n cos(μ_n z), damped like mode N, the slowest of them. So t = 0 gives W_s exactly, and
- * later the sum errs by at most the remainder's size (under 2.5% of the steady surface current for
+ * later the sum errs by at most the remainder's size (under 3.5% of the steady surface current for
  * every slider setting) times e^{−(2N+1)² k t}, which falls by e within 10.1 s (A = 0.01, H = 200 m):
  * exact to many digits from a minute after the stop. Dragging the clock moves it by 360 s, playing by
  * 120 s a frame (60 frames a second at 2 h per second) and by 15 s at the slowest rate.

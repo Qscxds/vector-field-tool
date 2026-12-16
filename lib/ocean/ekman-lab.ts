@@ -358,8 +358,8 @@ export type StopsModel = {
   /**
    * No current on this clock is faster than this, m/s, at any depth and time: the wind's fastest (the steady
    * current the clock starts with after an endless wind, else the largest while the wind blows; lib/ocean/
-   * ekman `layerPeak`) and, with a tilted sea, the tilt's fastest added to it, which the turning current
-   * comes near once a turn. The picture's scale follows the settings, never the clock.
+   * ekman `layerPeak`) and, with a tilted sea, the tilt's fastest added to it: a bound, which the current
+   * comes near only while the wind's part is fresh. The picture's scale follows the settings, never the clock.
    */
   strongest: number;
 };
@@ -495,8 +495,8 @@ const GRAVITY_WEIGHT = 1.8;
 /**
  * `dt` seconds further on the way from `shown` to `target`. The SETTINGS move, not the scale: every frame
  * is the true picture of some rotation, gravity and wind, and the rings can be seen sliding in. From the
- * Earth to the Moon (a factor 27) it takes 0.9 s, a slider's step a tenth of a second. Returns `target`'s
- * own values once the rest is under 0.4%.
+ * Earth to the Moon (a factor 27) it takes 0.9 s, a step of the rotation slider near 1 a tenth of a second,
+ * a step of the wind 0.3 to 0.6 s. Returns `target`'s own values once the rest is under 0.4%.
  */
 export function glideStep(shown: Gliding, target: Gliding, dt: number): Gliding {
   const move = (from: number, to: number, weight: number) => {

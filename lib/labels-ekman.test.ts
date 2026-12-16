@@ -147,7 +147,7 @@ describe("three significant digits for the stress and the total flow", () => {
 
 describe("the rotation and its presets (round 19)", () => {
   it("is said as a multiple of the Earth's", () => {
-    // The Moon's 0.0365011 lies between the slider's 0.03 and 0.04; Mars's 0.972041 reads as 0.97.
+    // The Moon's 0.0365011 lies between the slider's 0.03 and 0.04; Mars's 0.972041 lies between 0.97 and 0.98: three digits.
     expect([1, 0.5, 0.97204, 0.04, 0.0365011, 2].map((v) => spinText(en, v))).toEqual(["1.00", "0.50", "0.972", "0.04", "0.0365", "2.00"].map((v) => `${v} × Earth`));
     expect([spinText(zh, 0.0365011), spinText(zh, 0), spinText(en, 0)]).toEqual(["0.0365 × 地球", "不自转", "none"]);
     expect([worldName(en, "earth"), worldName(en, "mars"), worldName(zh, "moon")]).toEqual(["Earth", "Mars", "月球"]);

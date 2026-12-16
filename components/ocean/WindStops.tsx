@@ -11,8 +11,8 @@
  * modes fade. Round 19: the rotation is a slider with the worlds as presets, and the rings on the sea hold
  * the fastest current of the whole clock, so the scale follows the settings and never moves with the clock.
  *
- * No Ekman depth here: it belongs to the steady spiral. H alone sets each mode's shape, and some hours after
- * the stop only the slowest is left; at the stop the mix of the modes still depends on A and f.
+ * No Ekman depth here: it belongs to the steady spiral. H alone sets each mode's shape, and in time only
+ * the slowest is left (after some hours at the defaults); at the stop the mix still depends on A and f.
  */
 import { useCallback, useMemo, type Dispatch } from "react";
 import { fill, type LabelTable } from "@/lib/labels";

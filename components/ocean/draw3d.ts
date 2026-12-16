@@ -68,7 +68,7 @@ export type EkmanDepthMark = {
   depth: number;
   /** "d = 52 m", on the depth ruler. */
   name: string;
-  /** "37% left", at the arrow that deep. */
+  /** "37% remains", at the arrow that deep. */
   left: string;
   /** "d = 274 m, deeper than shown", at the foot of the column. */
   beyond: string;

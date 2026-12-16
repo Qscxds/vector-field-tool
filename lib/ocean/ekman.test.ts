@@ -253,17 +253,18 @@ describe("the wind stops in a layer of depth H (slide 11)", () => {
   });
 
   it("approximates only in the first seconds: the remainder is small and fades within 10.1 s", () => {
-    // The sliders' worst corner: the pole (|f| = 2Ω = 1.45842e-4 /s), A = 0.01, H = 200 m.
-    const P: LayerParams = { A: 0.01, H: 200, f: coriolisSI(90), tau: 0.1 };
+    // The sliders' worst corner: the pole at twice the Earth's rotation (|f| = 4Ω = 2.91685e-4 /s),
+    // A = 0.01, H = 200 m.
+    const P: LayerParams = { A: 0.01, H: 200, f: 2 * coriolisSI(90), tau: 0.1 };
     const s = layerSeries(P);
     const steady = layerSteadyAt(0, P);
     let partial: C = { re: 0, im: 0 };
     for (const c of s.c) partial = cAdd(partial, c);
     // Remainder Σ_{n≥200} c_n ≈ 2τ/(ρ H k) Σ 1/(2n+1)² = 2τ/(ρ H k) / 800, k = 0.01 π² / 160000;
-    // |W_s(0)| = τ d / (ρ A √2), d = √(0.02 / 1.45842e-4) = 11.711 m: the ratio 20.264 / 828.0 = 0.0245.
+    // |W_s(0)| = τ d / (ρ A √2), d = √(0.02 / 2.91685e-4) = 8.2806 m: the ratio 20.264 / 585.5 = 0.0346.
     const ratio = cAbs(cSub(steady, partial)) / cAbs(steady);
-    expect(ratio).toBeGreaterThan(0.024);
-    expect(ratio).toBeLessThan(0.025);
+    expect(ratio).toBeGreaterThan(0.034);
+    expect(ratio).toBeLessThan(0.035);
     // The remainder is damped like mode 200: (401)² k = 160801 · 6.16850e-7 = 0.099191 /s, e within 10.08 s.
     const q = 2 * MODE_TERMS + 1;
     const kq = q * q * modeK(0.01, 200);

@@ -11,7 +11,8 @@
  * Why the rings slide instead of the rim stepping through 5, 10, 20, 50: with steps a faster current is
  * often drawn SHORTER (at a wind of 9 m/s an arrow of 91% of the disc, at 10 m/s one of 56%), in 31% of
  * all pairs of wind settings. Sliding, the fastest current of the settings is never drawn shorter when it
- * gets faster.
+ * gets faster. (On a tilted sea the rim is the sum of the wind's and the tilt's fastest, a bound the current
+ * may stay under, so there this holds only nearly.)
  *
  * Model units: the disc's radius is 1, x east, y north, z up, the surface centre at the origin. The
  * camera is orthographic. Pure: components/ocean/draw3d only draws.
