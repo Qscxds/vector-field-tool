@@ -67,8 +67,9 @@ describe("the experiments of the slides' live experiment", () => {
 
   it("compare one factor at a time, in the slides' colours", () => {
     expect(experimentCurrents("drag")).toEqual([
-      { k: 0, lat: 30, tone: "teal" },
-      { k: 0.03, lat: 30, tone: "rust" },
+      // The final deck's notes: "The orange one has k equal to zero. The blue one has k equal to 0.03."
+      { k: 0, lat: 30, tone: "rust" },
+      { k: 0.03, lat: 30, tone: "blue" },
     ]);
     expect(experimentCurrents("latitude").map((c) => [c.k, c.lat, c.tone])).toEqual([
       [0.01, 15, "navy"],

@@ -1,12 +1,12 @@
 /**
- * Round 16 (AE): the ocean-current lab (components/ocean/OceanLab), rebuilt from the course's slides
- * on complex eigenvalues and stability. A thin server component: ?loc= picks the language and
- * ?view= the experiment (lib/ocean/experiments oceanEntry; the old ?mode=lecture&scene=9|7|6 links
- * still open drag, latitude, hemisphere).
+ * Round 16 (AE), round 17 (AF): the page that serves the final slides "Ekman's equation: how wind
+ * moves the ocean" (components/ocean/OceanLab). A thin server component: ?loc= picks the language and
+ * ?view= the view (lib/ocean/ekman-lab labEntry: spiral, stops or an experiment; the old
+ * ?mode=lecture&scene=9|7|6 links still open drag, latitude, hemisphere; nothing opens drag).
  */
 import type { Metadata } from "next";
 import { OceanLab } from "@/components/ocean/OceanLab";
-import { oceanEntry } from "@/lib/ocean/experiments";
+import { labEntry } from "@/lib/ocean/ekman-lab";
 import { bilingual } from "@/lib/site-text";
 import { localeFromSearchParam, type SearchParams } from "../site-locale";
 
@@ -18,5 +18,5 @@ export const metadata: Metadata = {
 
 export default async function HurricanePage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  return <OceanLab initialLocale={localeFromSearchParam(params)} initialExperiment={oceanEntry(params)} />;
+  return <OceanLab initialLocale={localeFromSearchParam(params)} initialView={labEntry(params)} />;
 }

@@ -403,6 +403,120 @@ export type OceanLabelKey =
   | "ansHemisphere"
   | "ansHemispherePosition";
 
+/** Round 17 (AF): the Ekman views of /hurricane (lib/labels-ekman, components/ocean). */
+export type EkmanLabelKey =
+  | "viewsAria"
+  | "viewSpiral"
+  | "viewStops"
+  | "simulatorGroup"
+  | "titleSpiral"
+  | "question1"
+  | "question2"
+  | "questionNumber"
+  | "steadyLead"
+  | "steadyEquation"
+  | "steadyConditions"
+  | "steadyDepth"
+  | "steadySymbols"
+  | "sliderA"
+  | "valueA"
+  | "sliderWind"
+  | "valueWind"
+  | "tauNote"
+  | "profileAria"
+  | "profileConstant"
+  | "profileWeaker"
+  | "profileStronger"
+  | "profileFormulaWeaker"
+  | "profileFormulaStronger"
+  | "sliderDepth"
+  | "valueDepth"
+  | "cameraAria"
+  | "view3d"
+  | "viewAbove"
+  | "dragHint"
+  | "canvasWind"
+  | "canvasSurface"
+  | "canvasTotal"
+  | "canvasNorth"
+  | "canvasEast"
+  | "canvasRing"
+  | "canvasDepthTick"
+  | "canvasD"
+  | "canvasStill"
+  | "canvasWindStopped"
+  | "canvasNoSolution"
+  | "note3d"
+  | "steadyEquationProfile"
+  | "sliderLatitude"
+  | "dirEast"
+  | "dirWest"
+  | "ghostNote"
+  | "tableNoteConstant"
+  | "cardSurface"
+  | "cardTotal"
+  | "cardSurfaceValue"
+  | "cardTotalValue"
+  | "sideRight"
+  | "sideLeft"
+  | "depthLine"
+  | "probeLine"
+  | "equatorNote"
+  | "tableCaption"
+  | "colDepth"
+  | "colSpeedCm"
+  | "colAngleRight"
+  | "colAngleLeft"
+  | "rowDepth"
+  | "rowDepthTag"
+  | "tagD"
+  | "tag2d"
+  | "tagPid"
+  | "angleDeg"
+  | "angleOpposite"
+  | "answerHeading"
+  | "answer1Constant"
+  | "answer1Profile"
+  | "answer2"
+  | "rootNorth"
+  | "rootSouth"
+  | "answerShow"
+  | "answerHide"
+  | "titleStops"
+  | "subStops"
+  | "stopsLead"
+  | "stopsEquation"
+  | "stopsConditions"
+  | "stopsEigen"
+  | "stopsSymbols"
+  | "sliderH"
+  | "chartModes"
+  | "canvasStable"
+  | "canvasGrows"
+  | "canvasReLambda"
+  | "canvasImLambda"
+  | "canvasMinusF"
+  | "lambdaN"
+  | "tickK"
+  | "tickMk"
+  | "noteModes"
+  | "modeTableCaption"
+  | "colMode"
+  | "colLambdaHour"
+  | "colFades"
+  | "colSize"
+  | "modeName"
+  | "hoursValue"
+  | "lambdaMinus"
+  | "lambdaPlus"
+  | "oneLayerLine"
+  | "oneLayerEquator"
+  | "openSimulator"
+  | "simulatorOutOfRange"
+  | "noteStops3d"
+  | "keysHintSpiral"
+  | "keysHintStops";
+
 export type LabelTable = {
   classification: Record<Classification, string>;
   /**
@@ -552,6 +666,7 @@ export type LabelTable = {
   eigen: Record<EigenLabelKey, string>;
   /** Round 16 (AE): the ocean-current lab (/hurricane). */
   ocean: Record<OceanLabelKey, string>;
+  ekman: Record<EkmanLabelKey, string>;
 };
 
 export const LABELS: Record<Locale, LabelTable> = {
@@ -1277,8 +1392,8 @@ export const LABELS: Record<Locale, LabelTable> = {
       switchHint: "特征值与特征方向：在下面列出特征值和特征向量，在画面上画出特征方向，鼠标靠近时自动贴靠。",
     },
     ocean: {
-      brand: "复特征值与稳定性",
-      brandSub: "飓风过后的洋流",
+      brand: "Ekman 方程",
+      brandSub: "风如何推动海洋",
       expDrag: "阻尼",
       expLatitude: "纬度",
       expHemisphere: "半球",
@@ -1316,7 +1431,7 @@ export const LABELS: Record<Locale, LabelTable> = {
       answerShow: "显示答案",
       answerHide: "隐藏答案",
       answerHeading: "答案",
-      keysHint: "按键：空格 播放/暂停 · Q 答案 · 1–4 或 ← → 切换实验 · E T P 切换右图 · R 从头开始 · [ ] 速度 · F 全屏",
+      keysHint: "按键：空格 播放/暂停 · Q 答案 · 1–4（或 9 7 6）切换实验 · ← → 切换视图 · E T P 切换右图 · R 从头开始 · [ ] 速度 · F 全屏",
       chartVelocity: "速度",
       chartsAria: "第二幅图",
       chartEigen: "特征值",
@@ -1372,6 +1487,119 @@ export const LABELS: Record<Locale, LabelTable> = {
       listSep: "，",
       ansHemisphere: "能。两股海流都有 λ ≈ {lambda}（每小时）：f 变号，f² 不变。方向要看方程本身：v′(0) = −fU 在{north}为负，海流向南转（顺时针）；在{south}为正，海流向北转（逆时针）。{t} h 时 v 分别是 {vN} 和 {vS} m/s，速度大小相同，都是 {speed} m/s。",
       ansHemispherePosition: "这时{north}的浮标在出发点以东 {east} km、以南 {southKm} km。",
+    },
+    ekman: {
+      viewsAria: "视图",
+      viewSpiral: "Ekman 螺旋",
+      viewStops: "风停之后",
+      simulatorGroup: "模拟器",
+      titleSpiral: "海水往哪边走？",
+      question1: "风向北吹。表层海水往哪边走？",
+      question2: "把从上到下所有流动的海水加起来，总体往哪边走？",
+      questionNumber: "问题 {n}",
+      steadyLead: "定常风",
+      steadyEquation: "A W″ = i f W",
+      steadyConditions: "ρ A W′(0) = τ，深处 W → 0",
+      steadyDepth: "d = √(2A/|f|)",
+      steadySymbols: "W = u + iv：流速（实部向东，虚部向北） · z：高度，海面为 0，向下为负 · W′ = dW/dz · A：层与层之间摩擦的强弱 · f = 2Ω sin φ：纬度 φ 处的地球自转效应（Ω 为地球自转角速度） · τ：风应力，指向风吹的方向（这里风向北：τ = i|τ|） · ρ = 1025 kg/m³：海水密度 · d：Ekman 深度",
+      sliderA: "摩擦 A",
+      valueA: "{v} m²/s",
+      sliderWind: "风速 U₁₀",
+      valueWind: "{v} m/s，|τ| = {tau} N/m²",
+      tauNote: "|τ| = ρₐ C_D U₁₀²：空气密度 ρₐ = 1.2 kg/m³，拖曳系数 C_D = 0.0013，U₁₀ 是海面上方 10 m 处的风速。τ 指向风吹的方向。",
+      profileAria: "摩擦随深度的变化",
+      profileConstant: "各深度相同",
+      profileWeaker: "越深越弱",
+      profileStronger: "越深越强",
+      profileFormulaWeaker: "A(z) = 0.02 + 0.18 e^(z/40) m²/s，z 以 m 计。这里 (A W′)′ = i f W 用数值方法求解。",
+      profileFormulaStronger: "A(z) = 0.02 + 0.10 (1 − e^(z/40)) m²/s，z 以 m 计。这里 (A W′)′ = i f W 用数值方法求解。",
+      sliderDepth: "查看深度",
+      valueDepth: "{v} m",
+      cameraAria: "视角",
+      view3d: "3D",
+      viewAbove: "俯视",
+      dragHint: "拖动画面可以旋转。",
+      canvasWind: "风",
+      canvasSurface: "表层",
+      canvasTotal: "总输运",
+      canvasNorth: "北",
+      canvasEast: "东",
+      canvasRing: "圆环：{v} cm/s",
+      canvasDepthTick: "{v} m",
+      canvasD: "d = {v} m",
+      canvasStill: "静止的水",
+      canvasWindStopped: "风（已停）",
+      canvasNoSolution: "赤道上 f = 0：没有定常海流",
+      note3d: "每支箭头是一个深度上的流速（按比例画），箭头尖连成 Ekman 螺旋。深蓝：风、Ekman 深度 d 和所看的深度。锈红：总输运的方向。",
+      steadyEquationProfile: "(A W′)′ = i f W",
+      sliderLatitude: "纬度",
+      dirEast: "东",
+      dirWest: "西",
+      ghostNote: "虚线：课件里的情形（北纬 30°，A = 0.1 m²/s，风速 8 m/s），比例相同。",
+      tableNoteConstant: "d、2d、πd 处的偏角对任何 A、纬度和风速都相同：它们只改变这些深度和速度，螺旋的形状不变。",
+      cardSurface: "表层流",
+      cardTotal: "总输运",
+      cardSurfaceValue: "{speed} cm/s，偏风向{side} {angle}°",
+      cardTotalValue: "{M} m²/s，偏风向{side} {angle}°",
+      sideRight: "右",
+      sideLeft: "左",
+      depthLine: "Ekman 深度 d = √(2A/|f|) = {d} m",
+      probeLine: "在 {z} m 深处：{speed} cm/s，偏风向{side} {angle}°。",
+      equatorNote: "赤道上 f = 0，这个边值问题无解：A W″ = 0 使 W 成为一条直线，它不能既在深处趋于 0，又在海面受到风的拉力。",
+      tableCaption: "各深度的海流",
+      colDepth: "深度",
+      colSpeedCm: "速度 (cm/s)",
+      colAngleRight: "偏风向右",
+      colAngleLeft: "偏风向左",
+      rowDepth: "{v} m",
+      rowDepthTag: "{v} m（{tag}）",
+      tagD: "d",
+      tag2d: "2d",
+      tagPid: "πd",
+      angleDeg: "{v}°",
+      angleOpposite: "{v}°（反向）",
+      answerHeading: "答案",
+      answer1Constant: "答案 1：表层海水偏风向{side} 45°。海面上的解是 W(0) = τd/(ρA({root}))，除以 {root} 使风的方向转过 45°。Nansen 在北极看到的是偏右 20° 到 40°。",
+      answer1Profile: "答案 1：在这种摩擦下，表层海水偏风向{side} {angle}°。45° 取决于摩擦，海上实测在 10° 到 80° 之间。",
+      answer2: "答案 2：总输运恰好偏风向{side} 90°，与摩擦无关：M = τ/(iρf) = |τ|/(ρf) = {M} m²/s，即正{dir}。把 (A W′)′ = i f W 从深处积分到海面，得到 i f M = τ/ρ，A 消失了。",
+      rootNorth: "1 + i",
+      rootSouth: "1 − i",
+      answerShow: "显示答案",
+      answerHide: "隐藏答案",
+      titleStops: "风停之后，每个模态都以速率 f 旋转并衰减",
+      subStops: "海面没有风，深度 H 处的水静止。t = 0 时，这层水还带着风吹出的海流。",
+      stopsLead: "风停之后",
+      stopsEquation: "W_t = −i f W + A W_zz",
+      stopsConditions: "W_z(0) = 0，W(−H) = 0",
+      stopsEigen: "λₙ = −(2n+1)² k − i f，k = Aπ²/(4H²)",
+      stopsSymbols: "W = φ(z) e^(λt)，φₙ = cos(μₙ z)，μₙ = (2n+1)π/(2H)，n = 0, 1, 2, … · H：这层水的深度 · z：高度，海面为 0 · t：风停后的时间（公式里以秒计；时钟、k 和 λ 按小时显示） · f = 2Ω sin(纬度)：地球自转效应 · d = √(2A/|f|)：Ekman 深度 · |τ|：风停之前的风应力 · W_t、W_z：对 t、z 的导数",
+      sliderH: "层深 H",
+      chartModes: "特征值 λₙ",
+      canvasStable: "稳定：衰减",
+      canvasGrows: "增长",
+      canvasReLambda: "Re λ（每小时）",
+      canvasImLambda: "Im λ",
+      canvasMinusF: "−f",
+      lambdaN: "λ{n}",
+      tickK: "−k",
+      tickMk: "−{m}k",
+      noteModes: "所有 λₙ 都在直线 Im λ = −f 上，所以每个模态转得一样快；实部 −k、−9k、−25k 决定各自衰减得多快。",
+      modeTableCaption: "t = {t} h 时的各模态",
+      colMode: "模态",
+      colLambdaHour: "λₙ（每小时）",
+      colFades: "衰减到 1/e 用时",
+      colSize: "当前大小 (cm/s)",
+      modeName: "n = {n}",
+      hoursValue: "{v} h",
+      lambdaMinus: "{re} − {im}i",
+      lambdaPlus: "{re} + {im}i",
+      oneLayerLine: "最慢的模态 n = 0 正是单层模型的形式：w′ = (−k − i f) w（w = u + iv 是模拟器里的流速，w′ = dw/dt），k = {k}、f = {f}（每小时），每 {T} h 转一圈。",
+      oneLayerEquator: "赤道上 f = 0：各模态只衰减、不旋转；最慢的 k = {k}（每小时）。",
+      openSimulator: "在模拟器中打开",
+      simulatorOutOfRange: "它的 k 超出了模拟器滑块的范围（最多每小时 0.1）。",
+      noteStops3d: "每支箭头是一个深度上此刻的流速；虚线是风刚停时的海流。这层水下面的水是静止的。",
+      keysHintSpiral: "按键：9 7 6 或 1–4 模拟器 · ← → 切换视图 · Q 答案 · F 全屏",
+      keysHintStops: "按键：9 7 6 或 1–4 模拟器 · ← → 切换视图 · 空格 播放/暂停 · R 从头开始 · [ ] 速度 · F 全屏",
     },
   },
   en: {
@@ -2096,8 +2324,8 @@ export const LABELS: Record<Locale, LabelTable> = {
       switchHint: "Eigenvalues and eigen-directions: lists the eigenvalues and eigenvectors below, draws the eigen-directions in the picture, and snaps the pointer to them.",
     },
     ocean: {
-      brand: "Complex eigenvalues and stability",
-      brandSub: "Ocean currents after a hurricane",
+      brand: "Ekman's equation",
+      brandSub: "How wind moves the ocean",
       expDrag: "Drag",
       expLatitude: "Latitude",
       expHemisphere: "Hemisphere",
@@ -2135,7 +2363,7 @@ export const LABELS: Record<Locale, LabelTable> = {
       answerShow: "Show the answer",
       answerHide: "Hide the answer",
       answerHeading: "Answer",
-      keysHint: "Keys: Space play/pause · Q answer · 1–4 or ← → experiment · E T P picture · R restart · [ ] speed · F full screen",
+      keysHint: "Keys: Space play/pause · Q answer · 1–4 (or 9 7 6) experiment · ← → view · E T P picture · R restart · [ ] speed · F full screen",
       chartVelocity: "Velocity",
       chartsAria: "Second picture",
       chartEigen: "Eigenvalues",
@@ -2191,6 +2419,119 @@ export const LABELS: Record<Locale, LabelTable> = {
       listSep: ", ",
       ansHemisphere: "Yes. Both currents have λ ≈ {lambda} per hour: f changes sign, f² does not. The direction comes from the equation: v′(0) = −fU is negative at {north}, so the current turns south (clockwise), and positive at {south}, so it turns north (counterclockwise). At {t} h, v = {vN} and {vS} m/s, at the same speed {speed} m/s.",
       ansHemispherePosition: "The buoy at {north} is then {east} km east and {southKm} km south of where it started.",
+    },
+    ekman: {
+      viewsAria: "Views",
+      viewSpiral: "Ekman spiral",
+      viewStops: "Wind stops",
+      simulatorGroup: "Simulator",
+      titleSpiral: "Which way does the water go?",
+      question1: "The wind blows north. Which way does the surface water move?",
+      question2: "Add up all the moving water, top to bottom. Which way does the total move?",
+      questionNumber: "Q{n}",
+      steadyLead: "Steady wind",
+      steadyEquation: "A W″ = i f W",
+      steadyConditions: "ρ A W′(0) = τ,   W → 0 deep down",
+      steadyDepth: "d = √(2A/|f|)",
+      steadySymbols: "W = u + iv: velocity (east real, north imaginary) · z: height, 0 at the surface, negative below · W′ = dW/dz · A: how strongly the layers rub · f = 2Ω sin φ: Earth's spin at latitude φ (Ω: Earth's rotation rate) · τ: wind stress, pointing where the wind blows (here north: τ = i|τ|) · ρ = 1025 kg/m³: density of seawater · d: Ekman depth",
+      sliderA: "Friction A",
+      valueA: "{v} m²/s",
+      sliderWind: "Wind U₁₀",
+      valueWind: "{v} m/s, |τ| = {tau} N/m²",
+      tauNote: "|τ| = ρₐ C_D U₁₀²: air density ρₐ = 1.2 kg/m³, drag coefficient C_D = 0.0013, U₁₀: wind speed 10 m above the sea. τ points where the wind blows.",
+      profileAria: "Friction with depth",
+      profileConstant: "Same at every depth",
+      profileWeaker: "Weaker with depth",
+      profileStronger: "Stronger with depth",
+      profileFormulaWeaker: "A(z) = 0.02 + 0.18 e^(z/40) m²/s, z in m. Here (A W′)′ = i f W is solved numerically.",
+      profileFormulaStronger: "A(z) = 0.02 + 0.10 (1 − e^(z/40)) m²/s, z in m. Here (A W′)′ = i f W is solved numerically.",
+      sliderDepth: "Look at depth",
+      valueDepth: "{v} m",
+      cameraAria: "Camera",
+      view3d: "3D",
+      viewAbove: "From above",
+      dragHint: "Drag the picture to turn it.",
+      canvasWind: "wind",
+      canvasSurface: "surface",
+      canvasTotal: "total flow",
+      canvasNorth: "N",
+      canvasEast: "E",
+      canvasRing: "ring: {v} cm/s",
+      canvasDepthTick: "{v} m",
+      canvasD: "d = {v} m",
+      canvasStill: "still water",
+      canvasWindStopped: "wind (stopped)",
+      canvasNoSolution: "On the equator f = 0: no steady current",
+      note3d: "Each arrow is the current at one depth, to scale; the tips trace the Ekman spiral. Navy: the wind, the Ekman depth d and the depth you look at. Rust: the direction of the total flow.",
+      steadyEquationProfile: "(A W′)′ = i f W",
+      sliderLatitude: "Latitude",
+      dirEast: "east",
+      dirWest: "west",
+      ghostNote: "Dashed: the slides' case (30° N, A = 0.1 m²/s, wind 8 m/s) at the same scale.",
+      tableNoteConstant: "At d, 2d and πd the angles are the same for every A, latitude and wind: these only move the depths and change the speeds; the spiral keeps its shape.",
+      cardSurface: "Surface current",
+      cardTotal: "Total flow",
+      cardSurfaceValue: "{speed} cm/s, {angle}° to the {side} of the wind",
+      cardTotalValue: "{M} m²/s, {angle}° to the {side} of the wind",
+      sideRight: "right",
+      sideLeft: "left",
+      depthLine: "Ekman depth d = √(2A/|f|) = {d} m",
+      probeLine: "At {z} m: {speed} cm/s, {angle}° to the {side} of the wind.",
+      equatorNote: "On the equator f = 0 and the problem has no solution: A W″ = 0 makes W a straight line, which cannot vanish deep down and still feel the wind.",
+      tableCaption: "The current at each depth",
+      colDepth: "Depth",
+      colSpeedCm: "Speed (cm/s)",
+      colAngleRight: "Angle right of wind",
+      colAngleLeft: "Angle left of wind",
+      rowDepth: "{v} m",
+      rowDepthTag: "{v} m ({tag})",
+      tagD: "d",
+      tag2d: "2d",
+      tagPid: "πd",
+      angleDeg: "{v}°",
+      angleOpposite: "{v}° (opposite)",
+      answerHeading: "Answers",
+      answer1Constant: "Answer 1: the surface water goes 45° to the {side} of the wind. At the surface the solution is W(0) = τd/(ρA({root})), and dividing by {root} turns the wind's direction by 45°. Nansen, in the Arctic, saw 20° to 40° to the right.",
+      answer1Profile: "Answer 1: with this friction the surface water goes {angle}° to the {side} of the wind. The 45° depends on the friction; at sea it is measured between 10° and 80°.",
+      answer2: "Answer 2: the total goes exactly 90° to the {side}, for any friction: M = τ/(iρf) = |τ|/(ρf) = {M} m²/s, due {dir}. Integrating (A W′)′ = i f W from the deep to the surface gives i f M = τ/ρ, and A is gone.",
+      rootNorth: "1 + i",
+      rootSouth: "1 − i",
+      answerShow: "Show the answers",
+      answerHide: "Hide the answers",
+      titleStops: "When the wind stops, every mode turns at rate f and fades",
+      subStops: "No wind on top, still water at depth H. At t = 0 the layer still carries the current of the wind.",
+      stopsLead: "After the wind stops",
+      stopsEquation: "W_t = −i f W + A W_zz",
+      stopsConditions: "W_z(0) = 0,   W(−H) = 0",
+      stopsEigen: "λₙ = −(2n+1)² k − i f,   k = Aπ²/(4H²)",
+      stopsSymbols: "W = φ(z) e^(λt) with φₙ = cos(μₙ z), μₙ = (2n+1)π/(2H), n = 0, 1, 2, … · H: depth of the layer · z: height, 0 at the surface · t: time since the wind stopped (seconds in the equations; the clock, k and λ are shown per hour) · f = 2Ω sin(latitude): Earth's spin · d = √(2A/|f|): Ekman depth · |τ|: the wind's stress before it stopped · W_t, W_z: derivatives in t and z",
+      sliderH: "Layer depth H",
+      chartModes: "Eigenvalues λₙ",
+      canvasStable: "stable: fades",
+      canvasGrows: "grows",
+      canvasReLambda: "Re λ (per hour)",
+      canvasImLambda: "Im λ",
+      canvasMinusF: "−f",
+      lambdaN: "λ{n}",
+      tickK: "−k",
+      tickMk: "−{m}k",
+      noteModes: "Every λₙ lies on the line Im λ = −f, so all modes turn at the same rate; the real parts −k, −9k, −25k say how fast each one fades.",
+      modeTableCaption: "The modes at t = {t} h",
+      colMode: "Mode",
+      colLambdaHour: "λₙ (per hour)",
+      colFades: "Fades by e in",
+      colSize: "Size now (cm/s)",
+      modeName: "n = {n}",
+      hoursValue: "{v} h",
+      lambdaMinus: "{re} − {im}i",
+      lambdaPlus: "{re} + {im}i",
+      oneLayerLine: "The slowest mode, n = 0, has the form of the one-layer model: w′ = (−k − i f) w (w = u + iv: the simulator's velocity, w′ = dw/dt) with k = {k} and f = {f} per hour, one turn every {T} h.",
+      oneLayerEquator: "On the equator f = 0: the modes fade without turning; the slowest has k = {k} per hour.",
+      openSimulator: "Open it in the simulator",
+      simulatorOutOfRange: "Its k is beyond the simulator's slider (at most 0.1 per hour).",
+      noteStops3d: "Each arrow is the current at one depth now; the dashed curve is the current when the wind stopped. Below the layer the water is still.",
+      keysHintSpiral: "Keys: 9 7 6 or 1–4 simulator · ← → views · Q answers · F full screen",
+      keysHintStops: "Keys: 9 7 6 or 1–4 simulator · ← → views · Space play/pause · R restart · [ ] speed · F full screen",
     },
   },
 };

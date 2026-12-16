@@ -3,8 +3,8 @@
  * white ground, a light grid, darker zero lines, Arial, navy / teal / rust. Browser only; every
  * number comes from lib/ocean/experiments.
  *
- * Each current has a colour AND a marker shape (teal circle, rust diamond, navy square), so it is told
- * apart without colour. Markers that land on the same spot are drawn nested: an earlier one larger,
+ * Each current has a colour AND a marker shape (teal circle, rust diamond, navy square, blue
+ * triangle), so it is told apart without colour. Markers that land on the same spot are drawn nested: an earlier one larger,
  * so its colour stays visible around the later one.
  */
 import { chooseTicks } from "@/lib/render/ticks";
@@ -25,9 +25,9 @@ export const INK = {
   axis: "#93AAB3",
 } as const;
 
-export const TONE_COLOR: Record<Tone, string> = { teal: "#007976", rust: "#C54A22", navy: "#0B2D41" };
-export type Shape = "circle" | "diamond" | "square";
-export const TONE_SHAPE: Record<Tone, Shape> = { teal: "circle", rust: "diamond", navy: "square" };
+export const TONE_COLOR: Record<Tone, string> = { teal: "#007976", rust: "#C54A22", navy: "#0B2D41", blue: "#2D6CB5" };
+export type Shape = "circle" | "diamond" | "square" | "triangle";
+export const TONE_SHAPE: Record<Tone, Shape> = { teal: "circle", rust: "diamond", navy: "square", blue: "triangle" };
 
 const FONT = 'Arial, "Helvetica Neue", Helvetica, "PingFang SC", "Microsoft YaHei", sans-serif';
 
@@ -169,6 +169,12 @@ export function drawMarker(ctx: CanvasRenderingContext2D, shape: Shape, x: numbe
     ctx.lineTo(x + d, y);
     ctx.lineTo(x, y + d);
     ctx.lineTo(x - d, y);
+    ctx.closePath();
+  } else if (shape === "triangle") {
+    const d = r * 1.35;
+    ctx.moveTo(x, y - d);
+    ctx.lineTo(x + d * 0.92, y + d * 0.6);
+    ctx.lineTo(x - d * 0.92, y + d * 0.6);
     ctx.closePath();
   } else {
     const s = r * 0.9;

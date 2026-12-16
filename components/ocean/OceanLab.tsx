@@ -1,15 +1,20 @@
 "use client";
 /**
- * Round 16 (AE): the ocean-current lab at /hurricane, laid out like the course's slides. The title
- * is the experiment's question; the velocity plane (u, v) is on the left; on the right a second
- * picture (eigenvalues, u over time or the buoy's position), the numbers at the current time and,
- * on request, the answer. One clock; keys 1-4 (and the slides' 9, 7, 6), Space, Q, R, F, E / T / P,
- * [ ], arrows and a remote's PageUp / PageDown.
+ * Round 16 (AE), extended in round 17 (AF): /hurricane serves the final slides "Ekman's equation: how
+ * wind moves the ocean". Two Ekman views (the steady spiral with depth, slides 2-10; the wind stops,
+ * slide 11) come first; the round-16 simulator of the deck's "Simulation" slide keeps its four
+ * experiments, its keys 1-4 and the slides' 9, 7, 6 (which open an experiment from any view), and is
+ * still what a bare /hurricane opens.
  *
- * Everything shown comes from lib/ocean/experiments (closed forms, pure, tested) and the words from
- * lib/labels' `ocean` section through lib/labels-ocean.
+ * The simulator: the title is the experiment's question; the velocity plane (u, v) is on the left;
+ * on the right a second picture (eigenvalues, u over time or the buoy's position), the numbers at the
+ * current time and, on request, the answer. One clock per view; Space, Q, R, F, E / T / P, [ ],
+ * arrows and a remote's PageUp / PageDown.
+ *
+ * Everything shown comes from lib/ocean (closed forms, pure, tested) and the words from lib/labels'
+ * `ocean` and `ekman` sections.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { fill, labels, type LabelTable, type Locale } from "@/lib/labels";
 import {
   answerText,
@@ -37,64 +42,24 @@ import {
   K_STEP,
   LAT_MAX,
   LAT_MIN,
-  oceanKeyCommand,
-  oceanQuery,
+  isExperimentId,
   oceanReducer,
   positionBox,
   timeBox,
   VELOCITY_BOX,
   type ChartId,
   type Current,
+  type Controls,
   type ExperimentId,
-  type KeyTarget,
   type Tone,
 } from "@/lib/ocean/experiments";
+import { ekmanReducer, initialEkmanState, isEkmanView, labKeyCommand, labQuery, type ViewId } from "@/lib/ocean/ekman-lab";
 import { fixed, trimFixed } from "@/lib/ocean/format";
 import { drawEigen, drawPosition, drawTime, drawVelocity, TONE_COLOR, TONE_SHAPE } from "./charts";
+import { EkmanSpiral } from "./EkmanSpiral";
 import { OC_CSS } from "./styles";
-
-type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
-
-/** A canvas that fills its box at the device's pixel ratio and redraws whenever `draw` changes. */
-function PlotCanvas({ draw, label }: { draw: Draw; label: string }) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-
-  useLayoutEffect(() => {
-    const el = boxRef.current;
-    if (!el) return;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const next = { w: Math.round(r.width), h: Math.round(r.height) };
-      setSize((s) => (s && s.w === next.w && s.h === next.h ? s : next));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const c = canvasRef.current;
-    if (!c || !size || size.w < 2 || size.h < 2) return;
-    const dpr = window.devicePixelRatio || 1;
-    const W = Math.round(size.w * dpr);
-    const H = Math.round(size.h * dpr);
-    if (c.width !== W) c.width = W;
-    if (c.height !== H) c.height = H;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    draw(ctx, size.w, size.h);
-  }, [size, draw]);
-
-  return (
-    <div ref={boxRef} className="oc-canvas">
-      <canvas ref={canvasRef} role="img" aria-label={label} />
-    </div>
-  );
-}
+import { keyTargetOf, noFocus, PlotCanvas, releaseFocus, useRootFontPx, type Draw } from "./ui";
+import { WindStops } from "./WindStops";
 
 /** The marker of a current as a small inline picture (the table's legend). */
 function Swatch({ tone }: { tone: Tone }) {
@@ -102,57 +67,32 @@ function Swatch({ tone }: { tone: Tone }) {
   const shape = TONE_SHAPE[tone];
   return (
     <svg viewBox="-10 -10 20 20" aria-hidden="true">
-      {shape === "circle" ? <circle r="7" fill={color} /> : shape === "diamond" ? <path d="M0 -9 L9 0 L0 9 L-9 0 Z" fill={color} /> : <rect x="-6.5" y="-6.5" width="13" height="13" fill={color} />}
+      {shape === "circle" ? (
+        <circle r="7" fill={color} />
+      ) : shape === "diamond" ? (
+        <path d="M0 -9 L9 0 L0 9 L-9 0 Z" fill={color} />
+      ) : shape === "triangle" ? (
+        <path d="M0 -9 L8.3 5.4 L-8.3 5.4 Z" fill={color} />
+      ) : (
+        <rect x="-6.5" y="-6.5" width="13" height="13" fill={color} />
+      )}
     </svg>
   );
-}
-
-/**
- * A mouse click must not leave the focus on a button: Space would then click that button again
- * instead of playing (the browser's rule for a focused button, which keyTargetOf respects). The click
- * itself still fires; keyboard focus with Tab works as usual.
- */
-const noFocus = (e: ReactMouseEvent) => e.preventDefault();
-/** A slider dragged with the pointer gives the keys back when released (the arrows step the experiments). */
-const releaseFocus = (e: ReactPointerEvent<HTMLInputElement>) => e.currentTarget.blur();
-
-/** Where a key press lands: an editable field keeps every key, a slider its arrows, a button Space and Enter. */
-function keyTargetOf(target: EventTarget | null): KeyTarget {
-  if (!(target instanceof HTMLElement)) return "none";
-  if (target instanceof HTMLInputElement && target.type === "range") return "slider";
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return "text";
-  if (tag === "BUTTON" || tag === "A" || target.getAttribute("role") === "button") return "control";
-  return "none";
-}
-
-/** The root font size in px (every canvas size is in these units). */
-function useRootFontPx(ref: RefObject<HTMLElement | null>): number {
-  const [fs, setFs] = useState(14);
-  useLayoutEffect(() => {
-    const read = () => {
-      const el = ref.current;
-      if (!el) return;
-      const v = parseFloat(getComputedStyle(el).fontSize);
-      if (Number.isFinite(v) && v > 0) setFs(v);
-    };
-    read();
-    window.addEventListener("resize", read);
-    return () => window.removeEventListener("resize", read);
-  }, [ref]);
-  return fs;
 }
 
 const CHART_KEY: Record<ChartId, keyof LabelTable["ocean"]> = { eigen: "chartEigen", time: "chartTime", position: "chartPosition" };
 const CHART_NOTE: Record<ChartId, keyof LabelTable["ocean"]> = { eigen: "noteEigen", time: "noteTime", position: "notePosition" };
 
-export function OceanLab({ initialLocale, initialExperiment }: { initialLocale: Locale | null; initialExperiment: ExperimentId }) {
+export function OceanLab({ initialLocale, initialView }: { initialLocale: Locale | null; initialView: ViewId }) {
   const [locale, setLocale] = useState<Locale>(initialLocale ?? "en");
   const L = labels(locale);
   const o = L.ocean;
-  const [state, dispatch] = useReducer(oceanReducer, initialExperiment, (id: ExperimentId) => initialOceanState(id));
+  const [view, setView] = useState<ViewId>(initialView);
+  const [state, dispatch] = useReducer(oceanReducer, initialView, (v: ViewId) => initialOceanState(isExperimentId(v) ? v : "drag"));
+  const [ek, dispatchEk] = useReducer(ekmanReducer, undefined, () => initialEkmanState());
   const rootRef = useRef<HTMLDivElement>(null);
   const fs = useRootFontPx(rootRef);
+  const onSimulator = isExperimentId(view);
 
   const { id, t, playing, chart, controls } = state;
   const exp = EXPERIMENTS[id];
@@ -165,10 +105,24 @@ export function OceanLab({ initialLocale, initialExperiment }: { initialLocale: 
     document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
   }, [locale]);
 
-  // The address bar follows the experiment and the language, so a reload comes back to the same place.
+  // The address bar follows the view and the language, so a reload comes back to the same place.
   useEffect(() => {
-    window.history.replaceState(window.history.state, "", oceanQuery(locale, id));
-  }, [locale, id]);
+    window.history.replaceState(window.history.state, "", labQuery(locale, view));
+  }, [locale, view]);
+
+  /** A view entered afresh: an experiment from t = 0 (its sliders kept), an Ekman view with its clock at 0. */
+  const goView = useCallback((v: ViewId) => {
+    setView(v);
+    if (isExperimentId(v)) dispatch({ type: "goto", id: v });
+    else dispatchEk({ type: "enter" });
+  }, []);
+  const openInSimulator = useCallback(
+    (c: Controls) => {
+      goView("explore");
+      dispatch({ type: "controls", k: c.k, lat: c.lat });
+    },
+    [goView],
+  );
 
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -177,30 +131,35 @@ export function OceanLab({ initialLocale, initialExperiment }: { initialLocale: 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const cmd = oceanKeyCommand({ key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey, repeat: e.repeat, target: keyTargetOf(e.target) });
+      const cmd = labKeyCommand(view, { key: e.key, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey, repeat: e.repeat, target: keyTargetOf(e.target) });
       if (!cmd) return;
       e.preventDefault();
       if (cmd.type === "fullscreen") toggleFullscreen();
-      else dispatch(cmd);
+      else if (cmd.type === "view") goView(cmd.view);
+      else if (cmd.type === "sim") dispatch(cmd.action);
+      else dispatchEk(cmd.action);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggleFullscreen]);
+  }, [toggleFullscreen, view, goView]);
 
-  // One clock, once per animation frame while playing (a long gap, e.g. a hidden tab, counts as 0.1 s).
+  // One clock for the view on screen, once per animation frame while it plays (a long gap, e.g. a
+  // hidden tab, counts as 0.1 s). A view left while playing is reset when it is entered again.
+  const clockRuns = onSimulator ? playing : view === "stops" && ek.playing;
   useEffect(() => {
-    if (!playing) return;
+    if (!clockRuns) return;
+    const tick = onSimulator ? (dt: number) => dispatch({ type: "tick", dt }) : (dt: number) => dispatchEk({ type: "tick", dt });
     let raf = 0;
     let last = performance.now();
     const loop = (now: number) => {
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
-      dispatch({ type: "tick", dt });
+      tick(dt);
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [playing]);
+  }, [clockRuns, onSimulator]);
 
   const velocityAxes = useMemo(() => ({ x: o.axisU, y: o.axisV }), [o]);
   const drawLeft = useCallback<Draw>(
@@ -229,13 +188,22 @@ export function OceanLab({ initialLocale, initialExperiment }: { initialLocale: 
             <b>{o.brand}</b>
             <span>{o.brandSub}</span>
           </div>
-          <nav className="oc-tabs" aria-label={o.experimentsAria}>
-            {EXPERIMENT_ORDER.map((e) => (
-              <button onMouseDown={noFocus} key={e} type="button" className="oc-tab" aria-pressed={e === id} onClick={() => dispatch({ type: "goto", id: e })}>
-                <span className="oc-key">{EXPERIMENTS[e].key}</span>
-                {experimentName(L, e)}
-              </button>
-            ))}
+          <nav className="oc-tabs" aria-label={L.ekman.viewsAria}>
+            <button onMouseDown={noFocus} type="button" className="oc-tab" aria-pressed={view === "spiral"} onClick={() => goView("spiral")}>
+              {L.ekman.viewSpiral}
+            </button>
+            <button onMouseDown={noFocus} type="button" className="oc-tab" aria-pressed={view === "stops"} onClick={() => goView("stops")}>
+              {L.ekman.viewStops}
+            </button>
+            <span className="oc-group" role="group" aria-label={o.experimentsAria}>
+              <span className="oc-grouplabel">{L.ekman.simulatorGroup}</span>
+              {EXPERIMENT_ORDER.map((e) => (
+                <button onMouseDown={noFocus} key={e} type="button" className="oc-tab" aria-pressed={e === view} onClick={() => goView(e)}>
+                  <span className="oc-key">{EXPERIMENTS[e].key}</span>
+                  {experimentName(L, e)}
+                </button>
+              ))}
+            </span>
           </nav>
           <div className="oc-tools">
             <button onMouseDown={noFocus} type="button" className="oc-link" onClick={() => setLocale(locale === "zh" ? "en" : "zh")}>
@@ -247,8 +215,12 @@ export function OceanLab({ initialLocale, initialExperiment }: { initialLocale: 
           </div>
         </header>
 
+        {view === "spiral" ? <EkmanSpiral L={L} s={ek} dispatch={dispatchEk} fs={fs} /> : null}
+        {view === "stops" ? <WindStops L={L} s={ek} dispatch={dispatchEk} fs={fs} onOpenSimulator={openInSimulator} /> : null}
+        {onSimulator ? (
+          <>
         <section className="oc-head">
-          <div>
+          <div className="oc-headmain">
             <h1>{experimentTitle(L, id)}</h1>
             <p className="oc-sub">{fill(o.twoSentences, { a: experimentSub(L, id), b: o.startsEast })}</p>
             {id === "explore" ? (
@@ -400,9 +372,11 @@ export function OceanLab({ initialLocale, initialExperiment }: { initialLocale: 
             {o.restart}
           </button>
         </footer>
+          </>
+        ) : null}
 
         <p className="oc-keys">
-          <span>{o.keysHint}</span>
+          <span>{onSimulator ? o.keysHint : view === "spiral" ? L.ekman.keysHintSpiral : L.ekman.keysHintStops}</span>
           <a href={locale === "zh" ? "/?loc=zh" : "/"}>{o.home}</a>
         </p>
       </div>

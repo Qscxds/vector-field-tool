@@ -27,8 +27,12 @@ export const DEFAULT_EXPERIMENT: ExperimentId = "drag";
 export type ChartId = "eigen" | "time" | "position";
 export const CHART_ORDER: readonly ChartId[] = ["eigen", "time", "position"];
 
-/** The slides' three colours; each has its own marker shape, so a current is told apart without colour. */
-export type Tone = "teal" | "rust" | "navy";
+/**
+ * The slides' colours; within an experiment each current has its own marker shape as well, so it is
+ * told apart without colour. Round 17 (AF): drag is orange (rust) for k = 0 and blue for k = 0.03,
+ * the colours the final deck's notes for the "Simulation" slide name.
+ */
+export type Tone = "teal" | "rust" | "navy" | "blue";
 
 /** One current: drag k (per hour) and latitude (degrees, north positive). */
 export type Current = { k: number; lat: number; tone: Tone };
@@ -85,8 +89,8 @@ export function experimentCurrents(id: ExperimentId, controls: Controls = DEFAUL
   switch (id) {
     case "drag":
       return [
-        { k: 0, lat: 30, tone: "teal" },
-        { k: 0.03, lat: 30, tone: "rust" },
+        { k: 0, lat: 30, tone: "rust" },
+        { k: 0.03, lat: 30, tone: "blue" },
       ];
     case "latitude":
       return [
