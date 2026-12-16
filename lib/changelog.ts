@@ -281,6 +281,27 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       ],
     },
   },
+  {
+    date: "2026-12-15",
+    title: {
+      zh: "Ekman 视图：把海洋搬到火星和月球，圆盘按固定比例画",
+      en: "The Ekman views: an ocean on Mars or the Moon, drawn at one fixed scale",
+    },
+    points: {
+      zh: [
+        "两个 Ekman 视图都能换星球：地球、火星或月球。方程里变的是自转 f；风的拉力保持不变。月球 27 天才转一圈，所以同样的拉力在那里推出的表层流约是地球上的五倍（北纬 30°：18.9 cm/s，地球上 3.6 cm/s），深度 d 从 52 m 变成 274 m；偏角仍然是 45° 和 90°。",
+        "「风停之后」多了两个变量。风吹了多久（1–72 小时）：时钟从起风开始，先看风把海流吹起来，再看它衰减。海面倾斜：海面水平时重力不会把水推向旁边，方程里没有 g；海面北边低一点，重力就维持一股不衰减的海流（点线），风吹出的模态衰减之后剩下的就是它。",
+        "三维水柱现在是一个固定比例的整体：圆盘边缘永远是 5 cm/s，深度永远是 200 m，拖动和滑块都不改变它的大小；比例尺画在圆盘上，箭头旁边直接写着数值。滚轮、双指或 − + 可以缩放。左右拖动的方向反过来了：向右拖，靠近自己的一面向右转。",
+        "两个视图都改成三栏（变量、水柱、数值），拖滑块时图不再上下移动；窄窗口里顶栏的副标题不再被切掉。",
+      ],
+      en: [
+        "Both Ekman views can move to another world: the Earth, Mars or the Moon. What changes in the equation is the spin f; the wind's pull stays the same. The Moon takes 27 days for one turn, so the same pull drives a surface current about five times as fast there (30° N: 18.9 cm/s, 3.6 cm/s on the Earth) and the depth d grows from 52 m to 274 m; the angles are still 45° and 90°.",
+        "Wind stops has two more variables. How long the wind blew (1–72 hours): the clock starts with the wind, so you see it build the current and then the current fade. Sea tilt: on a flat sea gravity pushes nothing sideways and g is not in the equation; with the sea a little lower in the north, gravity keeps a current going that never fades (dotted), and it is what remains when the wind's modes are gone.",
+        "The 3D water column is now one body at one fixed scale: its rim is always 5 cm/s and its depth always 200 m, and neither dragging nor a slider changes its size; the scale is drawn on the disc and each arrow carries its number. The wheel, two fingers or − + zoom. Dragging left and right is reversed: drag to the right and the near side turns to the right.",
+        "Both views now have three columns (variables, water column, numbers), so a slider no longer moves the picture up or down, and the subtitle in the top bar is no longer cut off in a narrow window.",
+      ],
+    },
+  },
 ];
 
 /** The newest `count` entries, newest first (same date: the later entry in the array first). */

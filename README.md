@@ -130,13 +130,17 @@ parameters and results to explanations. The site is English by default; Chinese 
 - **Touch**: pinch to zoom, one-finger pan, tap to preview, long press to keep, double tap to reset.
 - **Ekman's equation: how wind moves the ocean** at `/hurricane`, a classroom demo that follows the
   course's final slides. **Ekman spiral**: the steady wind's current `A W'' = i f W`, `ρ A W'(0) = τ`,
-  `W → 0` deep down (`W = u + iv`, `d = √(2A/|f|)`), drawn to scale in a 3D water column you can turn or
-  see from above; the latitude, the wind speed U₁₀ (|τ| = ρₐ C_D U₁₀²), the friction A (or one of the
-  slides' three profiles A(z)) and a depth to look at are sliders; the column is always 200 m deep and
-  the slides' case is drawn dashed beside any other, so every slider visibly changes the picture; the
-  surface current (45° to the right of the wind in the north) and the total flow (90°, for any
-  friction) are two cards, and the slides' table gives 0, d, 2d, πd. **Wind stops**: a layer of depth H, modes `cos(μₙ z) e^(λₙ t)` with
-  `λₙ = −(2n+1)² k − i f`, `k = Aπ²/(4H²)`; the column turns and fades on a clock beside the eigenvalues.
+  `W → 0` deep down (`W = u + iv`, `d = √(2A/|f|)`), drawn to scale in a 3D water column you can turn,
+  zoom or see from above; the world (Earth, Mars or the Moon: its spin changes f), the latitude, the wind
+  speed U₁₀ (|τ| = ρₐ C_D U₁₀²), the friction A (or one of the slides' three profiles A(z)) and a depth to
+  look at are the variables; the disc's rim is always 5 cm/s, the column always 200 m deep, and the slides'
+  case is drawn dashed beside any other, so every slider visibly changes the picture; the surface current
+  (45° to the right of the wind in the north) and the total flow (90°, for any friction) are two cards,
+  and the slides' table gives 0, d, 2d, πd. **Wind stops**: a layer of depth H, modes `cos(μₙ z) e^(λₙ t)`
+  with `λₙ = −(2n+1)² k − i f`, `k = Aπ²/(4H²)`; the column turns and fades on a clock beside the
+  eigenvalues. The wind can have blown for 1–72 hours instead of until steady (the clock then starts with
+  it), and the sea can be tilted, which is where gravity comes in: it keeps a current going that never
+  fades.
   **Simulator**: the slides' one-layer model `u' = f v − k u`, `v' = −f u − k v` (the slowest mode) with
   four experiments, **drag** (k = 0 orange vs. 0.03 blue), **latitude**, **hemisphere** and **explore**;
   a bare `/hurricane` opens drag, Space plays, 7 and 6 open latitude and hemisphere (the slides' keys),

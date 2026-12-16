@@ -213,7 +213,7 @@ export const SITE_TEXT: Record<Locale, SiteText> = {
       mcpReconnect: MCP_RECONNECT_ZH,
       claudeLine: "这个工具也可以接到 Claude 上，让 Claude 用它计算而不是猜测；做法见",
       claudeLink: "使用说明的最后一节",
-      hurricaneLine: "同样思路的课堂演示：Ekman 方程，风如何推动海洋。三维的 Ekman 螺旋（深度、纬度、摩擦、风速都可以调），风停之后的各个模态，还有课件里的单层模拟器（阻尼、纬度、半球）。",
+      hurricaneLine: "同样思路的课堂演示：Ekman 方程，风如何推动海洋。三维的 Ekman 螺旋（深度、纬度、摩擦、风速都可以调，海洋还能搬到火星或月球），风停之后的各个模态，还有课件里的单层模拟器（阻尼、纬度、半球）。",
       hurricaneLink: "打开 Ekman 方程演示 →",
     },
     help: {
@@ -417,7 +417,7 @@ export const SITE_TEXT: Record<Locale, SiteText> = {
       mcpReconnect: MCP_RECONNECT_EN,
       claudeLine: "The tool can also be connected to Claude so that Claude computes with it instead of guessing; see",
       claudeLink: "the last section of the help page",
-      hurricaneLine: "A classroom demo in the same spirit: Ekman's equation, how wind moves the ocean. The Ekman spiral in 3D (depth, latitude, friction and wind are all variables), the modes after the wind stops, and the slides' one-layer simulator (drag, latitude, hemisphere).",
+      hurricaneLine: "A classroom demo in the same spirit: Ekman's equation, how wind moves the ocean. The Ekman spiral in 3D (depth, latitude, friction and wind are all variables, and the ocean can be on Mars or the Moon), the modes after the wind stops, and the slides' one-layer simulator (drag, latitude, hemisphere).",
       hurricaneLink: "Open Ekman's equation →",
     },
     help: {
