@@ -55,6 +55,7 @@ export const OC_CSS = `
 .oc-field input { grid-column: 1 / -1; box-sizing: border-box; width: 100%; height: 1.2em; margin: 0; accent-color: #007976; }
 .oc-field .oc-switch { margin: 0.2em 0 0; }
 .oc-field .oc-switch button { flex: 1 1 0; padding: 0 0.4em; }
+.oc-field .oc-switch + .oc-aside, .oc-field .oc-switch + .oc-hold { margin-top: 0.3em; }
 .oc-hold { display: grid; }
 .oc-hold > * { grid-area: 1 / 1; min-width: 0; }
 .oc-unseen { visibility: hidden; }

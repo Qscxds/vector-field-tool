@@ -1,29 +1,75 @@
 "use client";
 /**
- * Round 18 (AG): what the two Ekman views share: the world their ocean is on, and the bar over the 3D
- * column (the two camera presets and the zoom). Both views keep one set of controls and one camera.
+ * Round 18 (AG), round 19 (AH): what the two Ekman views share: the rotation with its three presets, the
+ * glide of the picture to new settings, and the bar over the 3D column (the two camera presets and the
+ * zoom). Both views keep one set of controls and one camera.
  */
-import type { Dispatch, ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode } from "react";
 import { fill, type LabelTable } from "@/lib/labels";
-import { worldFactsText, worldName } from "@/lib/labels-ekman";
+import { spinNoteText, spinText, worldName } from "@/lib/labels-ekman";
 import { CAMERA_3D, CAMERA_ABOVE, isAbove, ZOOM_STEP, type Camera } from "@/lib/ocean/column";
-import type { EkmanAction, EkmanControls } from "@/lib/ocean/ekman-lab";
+import { glideStep, presetOf, RANGES, snapControls, type EkmanAction, type EkmanControls, type Gliding } from "@/lib/ocean/ekman-lab";
 import { trimFixed } from "@/lib/ocean/format";
 import { WORLD_ORDER } from "@/lib/ocean/worlds";
-import { noFocus } from "./ui";
+import { Hold, noFocus, Slider } from "./ui";
 
-/** Earth, Mars or the Moon: whose spin and, where the sea can be tilted (not `flat`), whose gravity. */
-export function WorldControl({ L, c, dispatch, flat }: { L: LabelTable; c: EkmanControls; dispatch: Dispatch<EkmanAction>; flat: boolean }) {
+/**
+ * The rotation, from none to twice the Earth's, with the Earth's, Mars's and the Moon's as presets. `per` is
+ * the unit of time of the page's other numbers.
+ */
+export function RotationControl({ L, c, dispatch, per }: { L: LabelTable; c: EkmanControls; dispatch: Dispatch<EkmanAction>; per: "second" | "hour" }) {
   const e = L.ekman;
+  const note = (of: EkmanControls) => <p className="oc-aside">{spinNoteText(L, of, per)}</p>;
+  const preset = presetOf(c);
   return (
-    <Choice label={e.worldLabel} note={worldFactsText(L, c.world, c.wind, flat)}>
-      {WORLD_ORDER.map((id) => (
-        <button onMouseDown={noFocus} key={id} type="button" aria-pressed={id === c.world} onClick={() => dispatch({ type: "controls", patch: { world: id } })}>
-          {worldName(L, id)}
-        </button>
-      ))}
-    </Choice>
+    <Slider
+      label={e.sliderSpin}
+      value={c.spin}
+      {...RANGES.spin}
+      output={spinText(L, c.spin)}
+      onChange={(v) => dispatch({ type: "controls", patch: { spin: v } })}
+      note={<Hold variants={WORLD_ORDER.map((id) => note(snapControls(c, { world: id })))}>{note(c)}</Hold>}
+    >
+      <div className="oc-switch" role="group" aria-label={e.spinPresetsAria}>
+        {WORLD_ORDER.map((id) => (
+          <button onMouseDown={noFocus} key={id} type="button" aria-pressed={id === preset} onClick={() => dispatch({ type: "controls", patch: { world: id } })}>
+            {worldName(L, id)}
+          </button>
+        ))}
+      </div>
+    </Slider>
   );
+}
+
+/**
+ * The controls the picture is drawn with: on their way to `c` (lib/ocean/ekman-lab `glideStep`) after a
+ * preset or a step of the wind, else `c` itself. Words and numbers beside the picture use `c`.
+ */
+export function useGlide(c: EkmanControls): EkmanControls {
+  const [shown, setShown] = useState<Gliding>(() => ({ spin: c.spin, wind: c.wind }));
+  const target = useRef<Gliding>(shown);
+  useEffect(() => {
+    target.current = { spin: c.spin, wind: c.wind };
+  }, [c.spin, c.wind]);
+  const moving = shown.spin !== c.spin || shown.wind !== c.wind;
+  // One loop for as long as the picture lags, however often the target moves meanwhile: a loop begun anew
+  // at every step of a dragged slider would never get a frame's time to move in.
+  useEffect(() => {
+    if (!moving) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0;
+    let last: number | null = null;
+    const frame = (now: number) => {
+      // The real time, however slow the frames: a slow computer sees fewer of them, not a longer way.
+      const dt = last === null ? 1 / 60 : Math.max(0, (now - last) / 1000);
+      last = now;
+      setShown((s) => (calm ? target.current : glideStep(s, target.current, dt)));
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [moving]);
+  return useMemo(() => (moving ? { ...c, ...shown } : c), [c, shown, moving]);
 }
 
 /** A row of buttons of which one is on, in the controls column. */

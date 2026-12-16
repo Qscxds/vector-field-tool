@@ -376,7 +376,7 @@ export function OceanLab({ initialLocale, initialView }: { initialLocale: Locale
         ) : null}
 
         <p className="oc-keys">
-          <span>{onSimulator ? o.keysHint : view === "spiral" ? L.ekman.keysHintSpiral : L.ekman.keysHintStops}</span>
+          <span>{onSimulator ? (exp.hasAnswer ? o.keysHint : o.keysHintExplore) : view === "spiral" ? L.ekman.keysHintSpiral : L.ekman.keysHintStops}</span>
           <a href={locale === "zh" ? "/?loc=zh" : "/"}>{o.home}</a>
         </p>
       </div>

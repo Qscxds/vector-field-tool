@@ -1,14 +1,17 @@
 "use client";
 /**
- * Round 17 (AF), round 18 (AG): slide 11, the wind stops. A layer of depth H with still water below (or the
- * sea floor, when the sea is tilted) starts from the current the wind left; its modes cos(μ_n z) e^{λ_n t}
- * all turn at the rate f and fade at (2n+1)² k. In three columns: the variables; the water column in 3D at
- * the clock's time (dashed: the current at the stop); the eigenvalues on the line Im λ = −f, the modes'
- * sizes and the slowest mode handed to the simulator's explore experiment.
+ * Round 17 (AF), round 18 (AG), round 19 (AH): slide 11, the wind stops. A layer of depth H with still
+ * water below (or the sea floor, when the sea is tilted) starts from the current the wind left; its modes
+ * cos(μ_n z) e^{λ_n t} all turn at the rate f and fade at (2n+1)² k. In three columns: the variables; the
+ * water column in 3D at the clock's time (dashed: the current at the stop); the eigenvalues on the line
+ * Im λ = −f, the modes' sizes and the slowest mode handed to the simulator's explore experiment.
  *
- * Round 18's variables: the world (its spin is f), how long the wind blew before it stopped (then the
- * clock starts with the wind, at −T) and a tilted sea, the one place where gravity acts: it keeps a
- * current going (dotted) to which the modes fade.
+ * Round 18's variables: how long the wind blew before it stopped (then the clock starts with the wind, at
+ * −T) and a tilted sea, the one place where gravity acts: it keeps a current going (dotted) to which the
+ * modes fade. Round 19: the rotation is a slider with the worlds as presets, and the rings on the sea hold
+ * the fastest current of the settings at any time, so the scale never moves with the clock or the duration.
+ *
+ * No Ekman depth here: after the stop the shape in depth is the modes', set by H alone.
  */
 import { useCallback, useMemo, type Dispatch } from "react";
 import { fill, type LabelTable } from "@/lib/labels";
@@ -19,22 +22,20 @@ import {
   hoursText,
   lambdaHourText,
   lambdaName,
-  metresText,
   oneLayerText,
-  stopsNoteText,
   stopsSubText,
   stressText,
   tiltNoteText,
   tiltText,
 } from "@/lib/labels-ekman";
 import { latitudeText } from "@/lib/labels-ocean";
-import { ekmanDepth } from "@/lib/ocean/ekman";
+import { rimSpeed } from "@/lib/ocean/column";
 import { BLOW_SLIDER, blowFromSlider, blowToSlider, exploreFromStops, RANGES, STOPS_END, stopsModel, type EkmanAction, type EkmanState } from "@/lib/ocean/ekman-lab";
 import type { Controls } from "@/lib/ocean/experiments";
 import { fixed, trimFixed } from "@/lib/ocean/format";
 import { cAbs } from "@/lib/ocean/physics";
 import { drawColumn, drawModes } from "./draw3d";
-import { ColumnBar, WorldControl } from "./EkmanParts";
+import { ColumnBar, RotationControl, useGlide } from "./EkmanParts";
 import { Hold, noFocus, PlotCanvas, releaseFocus, Slider, type Draw } from "./ui";
 
 export function WindStops({
@@ -52,11 +53,15 @@ export function WindStops({
 }) {
   const e = L.ekman;
   const o = L.ocean;
-  const { lat, A, wind, H, world, blow, tilt } = s.controls;
-  const model = useMemo(() => stopsModel({ lat, A, wind, H, world, blow, tilt }), [lat, A, wind, H, world, blow, tilt]);
+  const { lat, A, wind, H, spin, world, blow, tilt } = s.controls;
+  const model = useMemo(() => stopsModel({ lat, A, wind, H, spin, world, blow, tilt }), [lat, A, wind, H, spin, world, blow, tilt]);
+  // The pictures glide to new settings; their own words say what they show on the way.
+  const drawn = useGlide(s.controls);
+  const shown = useMemo(
+    () => (drawn.wind === wind && drawn.spin === spin ? model : stopsModel({ lat, A, wind: drawn.wind, H, spin: drawn.spin, world, blow, tilt })),
+    [drawn.wind, drawn.spin, lat, A, wind, H, spin, world, blow, tilt, model],
+  );
   const t = s.t;
-  const { f } = model.params;
-  const d = f === 0 ? null : ekmanDepth(A, f);
   const simulator = exploreFromStops(s.controls);
   const blows = t < 0;
 
@@ -64,36 +69,35 @@ export function WindStops({
     (ctx, w, h) =>
       drawColumn(ctx, w, h, fs, {
         camera: s.camera,
-        at: (depth) => model.at(depth, t),
+        rim: rimSpeed(shown.strongest),
+        at: (depth) => shown.at(depth, t),
         bottom: H,
         floor: tilt > 0,
-        dashed: t !== 0 ? (depth) => model.at(depth, 0) : null,
-        dotted: model.slope ? model.slope.at : null,
+        dashed: t !== 0 ? (depth) => shown.at(depth, 0) : null,
+        dotted: shown.slope ? shown.slope.at : null,
         tilt,
-        d,
-        wind: { speed: wind, blows },
+        wind: { speed: drawn.wind, blows },
         total: null,
         turn: lat < 0 ? -1 : 1,
         labels: {
-          wind: blows ? fill(e.canvasWind, { v: String(wind) }) : e.canvasWindStopped,
-          surface: fill(e.canvasSurface, { v: cmText(cAbs(model.at(0, t))) }),
+          wind: blows ? fill(e.canvasWind, { v: fixed(drawn.wind, 0) }) : e.canvasWindStopped,
+          surface: fill(e.canvasSurface, { v: cmText(cAbs(shown.at(0, t))) }),
           total: "",
           north: e.canvasNorth,
           east: e.canvasEast,
-          scale: (v) => fill(e.canvasScale, { v: String(v) }),
+          unit: e.canvasUnit,
           below: tilt > 0 ? e.canvasFloor : e.canvasStill,
           depthTick: (m) => fill(e.canvasDepthTick, { v: fixed(m, 0) }),
-          d: d !== null ? fill(e.canvasD, { v: metresText(d) }) : null,
           empty: null,
         },
       }),
-    [fs, s.camera, H, model, t, blows, wind, tilt, lat, d, e],
+    [fs, s.camera, H, shown, t, blows, drawn.wind, tilt, lat, e],
   );
   const drawRight = useCallback<Draw>(
     (ctx, w, h) =>
       drawModes(ctx, w, h, fs, {
-        modes: model.modes,
-        fh: model.fh,
+        modes: shown.modes,
+        fh: shown.fh,
         labels: {
           stable: e.canvasStable,
           grows: e.canvasGrows,
@@ -104,7 +108,7 @@ export function WindStops({
           tick: (m) => (m === 1 ? e.tickK : fill(e.tickMk, { m: String(m) })),
         },
       }),
-    [fs, model, e, L],
+    [fs, shown, e, L],
   );
   const onDrag = useCallback((dx: number, dy: number) => dispatch({ type: "orbit", dx, dy }), [dispatch]);
   const onZoom = useCallback((factor: number) => dispatch({ type: "zoom", factor }), [dispatch]);
@@ -124,6 +128,17 @@ export function WindStops({
     </>
   );
 
+  // The words under the eigenvalues, as tall as their longest variant: the picture above them keeps its size.
+  const oneLayer = (text: string) => <p className="oc-line">{text}</p>;
+  const open = (c: Controls | null) => (
+    <p className="oc-line">
+      <button onMouseDown={noFocus} type="button" className="oc-btn" onClick={() => c && onOpenSimulator(c)}>
+        {e.openSimulator}
+      </button>
+    </p>
+  );
+  const shut = (why: string) => <p className="oc-note">{why}</p>;
+
   return (
     <>
       <section className="oc-headstack">
@@ -133,7 +148,7 @@ export function WindStops({
 
       <main className="oc-main oc-main-3d">
         <div className="oc-controls oc-area-ctl">
-          <WorldControl L={L} c={s.controls} dispatch={dispatch} flat={false} />
+          <RotationControl L={L} c={s.controls} dispatch={dispatch} per="hour" />
           <Slider label={e.sliderLatitude} value={lat} {...RANGES.lat} output={latitudeText(L, lat)} onChange={(v) => dispatch({ type: "controls", patch: { lat: v } })} />
           <Slider label={e.sliderA} value={A} {...RANGES.A} output={fill(e.valueA, { v: fixed(A, 2) })} onChange={(v) => dispatch({ type: "controls", patch: { A: v } })} />
           <Slider label={e.sliderH} value={H} {...RANGES.H} output={fill(e.valueDepth, { v: String(H) })} onChange={(v) => dispatch({ type: "controls", patch: { H: v } })} />
@@ -158,7 +173,7 @@ export function WindStops({
             value={tilt}
             {...RANGES.tilt}
             output={tiltText(L, tilt)}
-            note={tiltNoteText(L, model)}
+            note={tiltNoteText(L, model, world)}
             onChange={(v) => dispatch({ type: "controls", patch: { tilt: v } })}
           />
         </div>
@@ -166,7 +181,7 @@ export function WindStops({
         <figure className="oc-fig oc-area-fig">
           <ColumnBar L={L} camera={s.camera} dispatch={dispatch} />
           <PlotCanvas draw={drawCol} label={e.viewStops} onDrag={onDrag} onZoom={onZoom} />
-          <p className="oc-note">{fill(o.twoSentences, { a: stopsNoteText(L), b: e.dragHint })}</p>
+          <p className="oc-note">{fill(o.twoSentences, { a: e.noteStops3d, b: e.dragHint })}</p>
         </figure>
 
         <div className="oc-right oc-area-read">
@@ -204,16 +219,10 @@ export function WindStops({
               ) : null}
             </tbody>
           </table>
-          <p className="oc-line">{oneLayerText(L, model)}</p>
-          {simulator ? (
-            <p className="oc-line">
-              <button onMouseDown={noFocus} type="button" className="oc-btn" onClick={() => onOpenSimulator(simulator)}>
-                {e.openSimulator}
-              </button>
-            </p>
-          ) : (
-            <p className="oc-note">{world === "earth" ? e.simulatorOutOfRange : e.simulatorEarthOnly}</p>
-          )}
+          <Hold variants={[oneLayer(fill(e.oneLayerLine, { k: "0.00888", f: "−0.00958", T: "2393" })), oneLayer(fill(e.oneLayerEquator, { k: "0.00888" }))]}>{oneLayer(oneLayerText(L, model))}</Hold>
+          <Hold variants={[open(null), shut(e.simulatorOutOfRange), shut(e.simulatorEarthOnly)]}>
+            {simulator ? open(simulator) : shut(spin === 1 ? e.simulatorOutOfRange : e.simulatorEarthOnly)}
+          </Hold>
         </div>
       </main>
       <p className="oc-symbols oc-narrow">{symbols(tilt > 0)}</p>

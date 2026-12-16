@@ -1,12 +1,15 @@
 "use client";
 /**
- * Round 17 (AF), round 18 (AG): the steady wind of the final slides (2-10), in three columns: the
- * variables, the water column in 3D (slide 7, turned by dragging, or seen from above as slide 8's
- * hodograph), the numbers. The title is slide 2's question; the surface current and the total flow are
- * slide 10's two numbers; under them slide 8's table; Q shows the two answers (slides 6 and 9). The
- * world, the latitude, the wind, the friction A or a friction profile A(z) and a depth to look at are the
- * variables. The column keeps one scale (lib/ocean/column) and the slides' case stays dashed, so every
- * slider visibly stretches, turns or lengthens the spiral.
+ * Round 17 (AF), round 18 (AG), round 19 (AH): the steady wind of the final slides (2-10), in three
+ * columns: the variables, the water column in 3D (slide 7, turned by dragging, or seen from above as
+ * slide 8's hodograph), the numbers. The title is slide 2's question; the surface current and the total
+ * flow are slide 10's two numbers; under them slide 8's table; Q shows the two answers (slides 6 and 9).
+ * The rotation (with the three worlds as presets), the latitude, the wind, the friction A or a friction
+ * profile A(z) and a depth to look at are the variables.
+ *
+ * What the picture shows of a change: a faster current draws the rings on the sea in (the dark disc stays
+ * 5 cm/s), the Ekman depth d moves the edge of the darker water, the mark on the ruler and the arrows
+ * themselves, which stand at every fifth of d; the slides' case stays dashed for comparison.
  */
 import { useCallback, useEffect, useMemo, useRef, type Dispatch } from "react";
 import { fill, type LabelTable } from "@/lib/labels";
@@ -18,59 +21,71 @@ import {
   rowDepthText,
   sigText,
   spiralAnswers,
-  spiralNoteText,
   stressText,
   surfaceCardText,
+  timesText,
   totalCardText,
 } from "@/lib/labels-ekman";
 import { latitudeText } from "@/lib/labels-ocean";
-import { COLUMN_DEPTH } from "@/lib/ocean/column";
+import { COLUMN_DEPTH, DISC_SPEED, rimSpeed } from "@/lib/ocean/column";
 import { PROFILE_ORDER, type ProfileId } from "@/lib/ocean/ekman";
-import { isReference, RANGES, REFERENCE, spiralModel, type EkmanAction, type EkmanState } from "@/lib/ocean/ekman-lab";
+import { isReference, RANGES, REFERENCE_MODEL, spiralModel, type EkmanAction, type EkmanState } from "@/lib/ocean/ekman-lab";
 import { fixed } from "@/lib/ocean/format";
 import { cAbs } from "@/lib/ocean/physics";
 import { drawColumn } from "./draw3d";
-import { Choice, ColumnBar, WorldControl } from "./EkmanParts";
+import { Choice, ColumnBar, RotationControl, useGlide } from "./EkmanParts";
 import { Hold, noFocus, PlotCanvas, Slider, type Draw } from "./ui";
 
 const PROFILE_KEY: Record<ProfileId, keyof LabelTable["ekman"]> = { constant: "profileConstant", weaker: "profileWeaker", stronger: "profileStronger" };
-/** Slide 8's spiral, drawn dashed beside any other case. */
-const REFERENCE_MODEL = spiralModel(REFERENCE);
 
 export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanState; dispatch: Dispatch<EkmanAction>; fs: number }) {
   const e = L.ekman;
   const o = L.ocean;
-  const { lat, A, wind, profile, world } = s.controls;
-  const model = useMemo(() => spiralModel({ lat, A, wind, profile, world }), [lat, A, wind, profile, world]);
+  const { lat, A, wind, spin, profile } = s.controls;
+  const model = useMemo(() => spiralModel({ lat, A, wind, profile, spin }), [lat, A, wind, profile, spin]);
   const probe = Math.min(s.controls.probe, COLUMN_DEPTH);
-  const dashed = model && REFERENCE_MODEL && !isReference({ lat, A, wind, profile, world }) ? REFERENCE_MODEL.at : null;
+  // The picture glides to new settings; its own words say what it shows on the way.
+  const drawn = useGlide(s.controls);
+  const shown = useMemo(
+    () => (drawn.wind === wind && drawn.spin === spin ? model : spiralModel({ lat, A, wind: drawn.wind, profile, spin: drawn.spin })),
+    [drawn.wind, drawn.spin, lat, A, wind, profile, spin, model],
+  );
+  const dashed = model && !isReference({ lat, A, wind, profile, spin }) ? REFERENCE_MODEL.at : null;
 
   const draw = useCallback<Draw>(
     (ctx, w, h) =>
       drawColumn(ctx, w, h, fs, {
         camera: s.camera,
-        at: model ? model.at : null,
+        rim: shown ? rimSpeed(shown.surfaceSpeed) : DISC_SPEED,
+        at: shown ? shown.at : null,
         bottom: COLUMN_DEPTH,
         dashed,
         probe,
-        d: model?.d ?? null,
-        wind: { speed: wind, blows: true },
-        total: model?.M ?? null,
+        d:
+          shown && shown.d !== null
+            ? {
+                depth: shown.d,
+                name: fill(e.canvasD, { v: metresText(shown.d) }),
+                left: e.canvasDLeft,
+                beyond: fill(e.canvasDBeyond, { v: metresText(shown.d) }),
+              }
+            : null,
+        wind: { speed: drawn.wind, blows: true },
+        total: shown?.M ?? null,
         turn: lat < 0 ? -1 : 1,
         labels: {
-          wind: fill(e.canvasWind, { v: String(wind) }),
-          surface: fill(e.canvasSurface, { v: model ? cmText(model.surfaceSpeed) : "" }),
-          total: fill(e.canvasTotal, { v: model ? sigText(cAbs(model.M)) : "" }),
+          wind: fill(e.canvasWind, { v: fixed(drawn.wind, 0) }),
+          surface: fill(e.canvasSurface, { v: shown ? cmText(shown.surfaceSpeed) : "" }),
+          total: fill(e.canvasTotal, { v: shown ? sigText(cAbs(shown.M)) : "" }),
           north: e.canvasNorth,
           east: e.canvasEast,
-          scale: (v) => fill(e.canvasScale, { v: String(v) }),
+          unit: e.canvasUnit,
           below: null,
           depthTick: (m) => fill(e.canvasDepthTick, { v: fixed(m, 0) }),
-          d: model?.d != null ? fill(e.canvasD, { v: metresText(model.d) }) : null,
-          empty: model ? null : e.canvasNoSolution,
+          empty: shown ? null : e.canvasNoSolution,
         },
       }),
-    [fs, s.camera, model, dashed, probe, wind, lat, e],
+    [fs, s.camera, shown, dashed, probe, drawn.wind, lat, e],
   );
   const onDrag = useCallback((dx: number, dy: number) => dispatch({ type: "orbit", dx, dy }), [dispatch]);
   const onZoom = useCallback((factor: number) => dispatch({ type: "zoom", factor }), [dispatch]);
@@ -91,10 +106,9 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
       {constant ? <span className="oc-math">{e.steadyDepth}</span> : null}
     </>
   );
-  const note = (beside: boolean) => {
-    const own = spiralNoteText(L);
-    return <p className="oc-note">{fill(o.twoSentences, { a: beside ? fill(o.twoSentences, { a: own, b: e.ghostNote }) : own, b: e.dragHint })}</p>;
-  };
+  const note = (beside: boolean) => (
+    <p className="oc-note">{fill(o.twoSentences, { a: beside ? fill(o.twoSentences, { a: e.note3d, b: e.ghostNote }) : e.note3d, b: e.dragHint })}</p>
+  );
 
   return (
     <>
@@ -116,7 +130,7 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
 
       <main className="oc-main oc-main-3d">
         <div className="oc-controls oc-area-ctl">
-          <WorldControl L={L} c={s.controls} dispatch={dispatch} flat />
+          <RotationControl L={L} c={s.controls} dispatch={dispatch} per="second" />
           <Slider label={o.sliderLat} value={lat} {...RANGES.lat} output={latitudeText(L, lat)} onChange={(v) => dispatch({ type: "controls", patch: { lat: v } })} />
           <Slider
             label={e.sliderWind}
@@ -161,6 +175,7 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
                   <small>{e.cardSurface}</small>
                   <b>{fill(e.angleDeg, { v: fixed(Math.abs(model.surfaceAngle), 1) })}</b>
                   <span>{surfaceCardText(L, model)}</span>
+                  <span>{timesText(L, s.controls, model)}</span>
                 </div>
                 <div className="oc-card oc-rust">
                   <small>{e.cardTotal}</small>

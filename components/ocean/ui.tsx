@@ -155,7 +155,10 @@ export function Hold({ variants, children }: { variants: readonly ReactNode[]; c
   );
 }
 
-/** A slider of the controls column: its name and value on one line, the slider under them, a note below. */
+/**
+ * A slider of the controls column: its name and value on one line, the slider under them, then buttons for
+ * some of its values (`children`) and a note.
+ */
 export function Slider({
   label,
   value,
@@ -165,6 +168,7 @@ export function Slider({
   output,
   note,
   onChange,
+  children,
 }: {
   label: string;
   value: number;
@@ -172,8 +176,9 @@ export function Slider({
   max: number;
   step: number;
   output: string;
-  note?: string | null;
+  note?: ReactNode;
   onChange: (v: number) => void;
+  children?: ReactNode;
 }) {
   return (
     <div className="oc-field">
@@ -182,7 +187,8 @@ export function Slider({
         <output>{output}</output>
         <input type="range" onPointerUp={releaseFocus} min={min} max={max} step={step} value={value} aria-valuetext={output} onChange={(e) => onChange(Number(e.target.value))} />
       </label>
-      {note ? <p className="oc-aside">{note}</p> : null}
+      {children}
+      {typeof note === "string" ? <p className="oc-aside">{note}</p> : note}
     </div>
   );
 }

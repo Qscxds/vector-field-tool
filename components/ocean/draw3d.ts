@@ -1,24 +1,26 @@
 /**
- * Round 17 (AF), redrawn in round 18 (AG): the Ekman views' pictures on a canvas, in the style of the
- * final slides (slide 7's column, slide 11's eigenvalues): white ground, the sea surface as a light teal
- * disc, the wind navy, the currents teal, the total flow rust. Browser only; every number comes from
- * lib/ocean/ekman-lab, the body's scale and place from lib/ocean/column.
+ * Round 17 (AF), redrawn in rounds 18 (AG) and 19 (AH): the Ekman views' pictures on a canvas, in the
+ * style of the final slides (slide 7's column, slide 11's eigenvalues): white ground, the sea surface light
+ * teal, the wind navy, the currents teal, the total flow rust. Browser only; every number comes from
+ * lib/ocean/ekman-lab, the body's scale and place and the rings on the sea from lib/ocean/column.
  *
- * The column is a rigid body: its rim is always 5 cm/s and its depth always 200 m, whatever the sliders
- * and the camera do. What turns or zooms moves without a jump: the names go round with their arrows,
- * the axis fades as it is looked at end-on.
+ * The column is a rigid body, 200 m deep, whose size no slider and no camera changes. The currents are read
+ * on the numbered rings: the dark disc in the middle is always 5 cm/s, and for a faster current the rings
+ * draw in and new ones are added outside, so no current leaves the sea. The wind and the total flow are not
+ * speeds of the water: they reach a little past the rim whatever their size, with an open head, and only
+ * show a direction. What turns, zooms or slides moves without a jump: the names go round with their
+ * arrows, the axis fades as it is looked at end-on.
  */
 import {
   COLUMN_DEPTH,
   COLUMN_HEIGHT,
   columnFrame,
   depthStep,
-  DISC_FLOW,
-  DISC_SPEED,
-  DISC_WIND,
   place,
-  scaleMarks,
+  ramp,
   sharedLine,
+  speedRings,
+  spiralArrows,
   tipName,
   type Camera,
   type Point,
@@ -32,8 +34,12 @@ const FONT = 'Arial, "Helvetica Neue", Helvetica, "PingFang SC", "Microsoft YaHe
 const TEAL = TONE_COLOR.teal;
 const RUST = TONE_COLOR.rust;
 const NAVY = INK.navy;
-/** Arrows drawn down the column. */
+/** Arrows drawn down a layer, and down the column where no Ekman depth sets them. */
 const ARROWS = 14;
+/** The length of the wind's and the total flow's arrows, disc radii. */
+const POINTER = 1.1;
+/** The sea: its dark disc (5 cm/s) and the rest, the disc's edge, the other rings, the rim. */
+const SEA = { disc: "#D0E6E6", open: "#EDF6F6", edge: "#4F9196", ring: "#7FB0B4", rim: "#A9CBCE" };
 /** How far the tilted sea's rim drops, disc radii per cm per 100 km: far too steep, to be seen at all. */
 const TILT_DROP = 0.06;
 
@@ -43,20 +49,36 @@ export type ColumnLabels = {
   total: string;
   north: string;
   east: string;
-  /** A mark of the scale line: "5 cm/s" at the rim. */
-  scale: (cmPerSecond: number) => string;
+  /** The unit of the rings' numbers, written once beside the rim. */
+  unit: string;
   /** Written below the wind-stop layer (still water, or the sea floor); null where there is no layer. */
   below: string | null;
   depthTick: (metres: number) => string;
-  /** "d = 52 m" beside the column, or null. */
-  d: string | null;
-  /** Centred in the picture when there is no current to draw (the equator). */
+  /** Centred in the picture when there is no current to draw (f = 0). */
   empty: string | null;
+};
+
+/** Words on the picture: the centre and the size of their box, px. */
+type Box = { x: number; y: number; w: number; h: number };
+type Name = Box & { text: string; alpha: number };
+
+/** The Ekman depth as the spiral's picture marks it. */
+export type EkmanDepthMark = {
+  /** m. */
+  depth: number;
+  /** "d = 52 m", on the depth ruler. */
+  name: string;
+  /** "37% left", at the arrow that deep. */
+  left: string;
+  /** "d = 274 m, deeper than shown", at the foot of the column. */
+  beyond: string;
 };
 
 export type ColumnOptions = {
   camera: Camera;
-  /** The current at a depth (m, ≥ 0), m/s; null draws the empty column. */
+  /** What the rim of the sea stands for, m/s (lib/ocean/column `rimSpeed`). */
+  rim: number;
+  /** The current at a depth (m, ≥ 0), m/s; null draws a sea without current or rings. */
   at: ((depth: number) => C) | null;
   /** The current is drawn down to here (m): the wind-stop layer's bottom H, where it vanishes. */
   bottom: number;
@@ -70,8 +92,8 @@ export type ColumnOptions = {
   tilt?: number;
   /** A depth to highlight, m. */
   probe?: number | null;
-  /** The Ekman depth for a mark, m. */
-  d?: number | null;
+  /** The Ekman depth, where it describes the current that is drawn: it also sets the arrows' depths. */
+  d?: EkmanDepthMark | null;
   /** The wind's speed, m/s, and whether it still blows (a stopped wind is dashed). */
   wind: { speed: number; blows: boolean };
   /** The total flow, m²/s, or null. */
@@ -81,19 +103,21 @@ export type ColumnOptions = {
   labels: ColumnLabels;
 };
 
-function arrow(ctx: CanvasRenderingContext2D, a: Point, b: Point, head: number, color: string, width: number, dash: number[] = []): void {
+/** An arrow; with an `open` head it shows a direction only, not a speed on the rings. */
+function arrow(ctx: CanvasRenderingContext2D, a: Point, b: Point, head: number, color: string, width: number, { dash = [], open = false }: { dash?: number[]; open?: boolean } = {}): void {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   if (len < 1.5) return;
   const ux = (b.x - a.x) / len;
   const uy = (b.y - a.y) / len;
   const hd = Math.min(head, len * 0.45);
+  const shaft = open ? hd : hd * 0.7;
   ctx.strokeStyle = color;
-  ctx.fillStyle = color;
+  ctx.fillStyle = open ? "#ffffff" : color;
   ctx.lineWidth = width;
   ctx.setLineDash(dash);
   ctx.beginPath();
   ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x - ux * hd * 0.7, b.y - uy * hd * 0.7);
+  ctx.lineTo(b.x - ux * shaft, b.y - uy * shaft);
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.beginPath();
@@ -102,6 +126,11 @@ function arrow(ctx: CanvasRenderingContext2D, a: Point, b: Point, head: number, 
   ctx.lineTo(b.x - ux * hd + uy * hd * 0.42, b.y - uy * hd - ux * hd * 0.42);
   ctx.closePath();
   ctx.fill();
+  if (open) {
+    ctx.lineWidth = head * 0.14;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+  }
 }
 
 function label(ctx: CanvasRenderingContext2D, text: string, p: Point, fs: number, color: string, align: CanvasTextAlign, baseline: CanvasTextBaseline, weight = 700): void {
@@ -132,9 +161,10 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
   const at3 = (east: number, north: number, up: number): Point => place(frame, cam, east, north, up);
   const zOf = (depth: number) => -(depth / COLUMN_DEPTH) * COLUMN_HEIGHT;
   const cosPitch = Math.cos((cam.pitch * Math.PI) / 180);
+  const sinPitch = Math.sin((cam.pitch * Math.PI) / 180);
   // The ruler and the axis shrink to a point seen from above: they fade out on the way there.
-  const upright = Math.min(1, Math.max(0, (cosPitch - 0.08) / 0.25));
-  const tipAt = (W: C, depth: number): Point => at3(W.re / DISC_SPEED, W.im / DISC_SPEED, zOf(depth));
+  const upright = ramp(cosPitch, 0.08, 0.33);
+  const tipAt = (W: C, depth: number): Point => at3(W.re / o.rim, W.im / o.rim, zOf(depth));
   const ring = (up: number, r: number, drop = 0): Point[] => {
     const pts: Point[] = [];
     for (let i = 0; i <= 96; i++) {
@@ -168,8 +198,12 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
     ctx.fill();
   };
 
-  // The water: a light body from the surface to 200 m (dashed below: the ocean goes on).
-  water(0, zEnd, "#F3F8F8");
+  // The water: a light body from the surface to 200 m (dashed below: the ocean goes on). Down to the Ekman
+  // depth, where most of the current is, it is darker.
+  const at = o.at;
+  const d = at && o.d ? o.d : null;
+  water(0, zEnd, d ? "#F6FAFA" : "#F3F8F8");
+  if (d) water(0, zOf(Math.min(d.depth, COLUMN_DEPTH)), "#E3F0F0");
   if (restBelow) water(zOf(shown), zEnd, o.floor ? "#EBE6DC" : "#E4ECEE");
   ctx.strokeStyle = "#C9DEE1";
   ctx.lineWidth = 1;
@@ -186,16 +220,39 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
     path(ring(zOf(shown), 1));
     ctx.stroke();
   }
+  if (d && d.depth < COLUMN_DEPTH && upright > 0) {
+    ctx.globalAlpha = upright;
+    ctx.strokeStyle = TEAL;
+    ctx.lineWidth = fs * 0.1;
+    path(ring(zOf(d.depth), 1));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
 
-  // The sea surface: the level disc that carries the scale, and the sea itself when it is tilted.
+  // The sea surface: the level disc that carries the scale, and the sea itself when it is tilted. The rim's
+  // own line comes in once the dark disc's edge has moved away from it.
   const tilt = o.tilt ?? 0;
-  const level = ring(0, 1);
-  ctx.fillStyle = "#E3F0F0";
-  ctx.strokeStyle = "#9CC3C6";
-  ctx.lineWidth = 1.2;
-  path(level);
+  const radius = frame.scale / fs;
+  const rings = at ? speedRings(o.rim, radius) : [];
+  const circle = (r: number, color: string, width: number, alpha: number) => {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    path(ring(0, r));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+  ctx.fillStyle = SEA.open;
+  path(ring(0, 1));
   ctx.fill();
-  ctx.stroke();
+  if (rings.length > 0) {
+    ctx.fillStyle = SEA.disc;
+    path(ring(0, rings[0].r));
+    ctx.fill();
+  }
+  circle(1, SEA.rim, fs * 0.085, rings.length > 0 ? ramp((1 - rings[0].r) * radius, 0.1, 0.5) : 1);
+  for (const r of rings.slice(1)) circle(r.r, SEA.ring, fs * 0.075, r.alpha);
+  if (rings.length > 0) circle(rings[0].r, SEA.edge, fs * 0.12, 1);
   if (tilt > 0) {
     path(ring(0, 1, tilt * TILT_DROP));
     ctx.fillStyle = "rgba(0,121,118,0.16)";
@@ -222,65 +279,117 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
     line(origin, pts[0]);
     ctx.setLineDash([]);
   };
-  const at = o.at;
   // The case to compare with, behind everything that is written on the picture.
   if (at && o.dashed) compare(o.dashed, [5, 4], INK.muted, 1.2);
 
   const names = fs * 0.92;
-  // The scale, on the surface itself: from the centre to the rim is 5 cm/s. It lies on the side away from
-  // the total flow, left in the north and right in the south; zoomed in, a nearer mark takes over.
-  const out = -o.turn;
-  for (const m of scaleMarks(frame.scale, out < 0 ? origin.x : w - origin.x, fs)) {
-    ctx.globalAlpha = m.alpha;
+  const widthOf = (text: string, weight: number, size: number) => {
+    ctx.font = `${weight} ${0.85 * size}px ${FONT}`;
+    return ctx.measureText(text).width;
+  };
+  // The surface arrows and where their names go: beyond the tips. Seen from the side the arrows lie on one
+  // line: the wind's name rises above it and the total flow's sinks below it. The wind's arrow is the longest;
+  // a current that runs along it, whatever the camera does, has its own name beside its arrow instead.
+  const W0 = at ? at(0) : null;
+  const windTip = at3(0, POINTER, 0);
+  const flow = at && o.total ? Math.hypot(o.total.re, o.total.im) : 0;
+  const totalTip = o.total && flow > 0 ? at3((o.total.re / flow) * POINTER, (o.total.im / flow) * POINTER, 0) : null;
+  // A current that has not begun to move yet will start downwind.
+  const still = W0 !== null && W0.re === 0 && W0.im === 0;
+  const surfaceTip = !W0 || still ? at3(0, 1e-4, 0) : tipAt(W0, 0);
+  const edgeOn = 1 - ramp(sinPitch, 0, 0.3);
+  const shared = W0 && !totalTip ? sharedLine((Math.atan2(W0.re, W0.im) * 180) / Math.PI) : 0;
+  const nameOf = (text: string, tip: Point, side: 1 | -1, beside: number, dy: number, from = origin, size = fs): Name => {
+    const box = { w: widthOf(text, 700, size) + 6, h: size * 1.05 };
+    const p = tipName(from, tip, { w, h }, box, fs * 0.35, side, beside);
+    return { text, x: p.x, y: p.y + dy, w: box.w, h: box.h, alpha: 1 };
+  };
+  const windName = nameOf(o.labels.wind, windTip, o.turn === 1 ? -1 : 1, 0, -edgeOn * fs * 1.15);
+  const totalName = totalTip ? nameOf(o.labels.total, totalTip, o.turn, 0, edgeOn * fs * 1.15) : null;
+  const surfaceName = W0 ? nameOf(o.labels.surface, surfaceTip, o.turn, shared, 0) : null;
+  // Exactly from the side the order top to bottom is wind, surface, total: names that would still touch move
+  // apart. At the few other angles where two names meet, the wind's and the total flow's fade.
+  const over = (upper: Name | null, lower: Name | null, moved: Name | null) => {
+    if (!upper || !lower || !moved) return;
+    const meet = ramp(((upper.w + lower.w) / 2 - Math.abs(upper.x - lower.x)) / fs, -0.4, 0);
+    const short = Math.max(0, upper.y + (upper.h + lower.h) / 2 - lower.y) * meet * edgeOn;
+    moved.y += moved === upper ? -short : short;
+  };
+  over(windName, surfaceName, windName);
+  over(surfaceName, totalName, totalName);
+  over(windName, totalName, totalName);
+  const apart = (n: Name, m: Name | null): number => (m ? ramp(Math.max(Math.abs(n.x - m.x) - (n.w + m.w) / 2, Math.abs(n.y - m.y) - (n.h + m.h) / 2) / fs, -0.5, -0.15) : 1);
+  windName.alpha = apart(windName, surfaceName);
+  if (totalName) totalName.alpha = Math.min(apart(totalName, surfaceName), 1 - windName.alpha * (1 - apart(totalName, windName)));
+
+  // Whatever else is written gives way to what is more important: to these names first, then each mark to the
+  // ones placed before it. `clear` is how visible a mark may be there, 0 where the two touch.
+  const taken: (Box & { alpha: number })[] = [windName, totalName, surfaceName].filter((n) => n !== null);
+  const clear = (mark: Box): number =>
+    taken.reduce((least, n) => {
+      const dx = Math.max(0, Math.abs(mark.x - n.x) - (mark.w + n.w) / 2);
+      const dy = Math.max(0, Math.abs(mark.y - n.y) - (mark.h + n.h) / 2);
+      return Math.min(least, 1 - n.alpha * (1 - ramp(Math.hypot(dx, dy) / fs, 0, 0.35)));
+    }, 1);
+
+  // The rings' numbers stand on the radius that points away from the total flow, left in the north and right
+  // in the south, with the unit once outside the rim (at the picture's edge when the rim is beyond it).
+  if (rings.length > 0) {
+    const out = -o.turn;
+    const room = (out < 0 ? origin.x : w - origin.x) - 3;
+    const unitWidth = widthOf(o.labels.unit, 400, names);
+    const unit = Math.min(frame.scale + fs * 0.85, room - unitWidth);
     ctx.strokeStyle = INK.muted;
-    ctx.lineWidth = 1;
-    const x = origin.x + out * m.x;
-    line(origin, { x, y: origin.y });
-    line({ x, y: origin.y - fs * 0.28 }, { x, y: origin.y + fs * 0.28 });
-    // On the outer half of that line; zoomed out, where the line is shorter than its label, clear of the
-    // arrows.
-    const text = o.labels.scale(m.speed);
-    ctx.font = `400 ${0.85 * names}px ${FONT}`;
-    const away = Math.max(m.x * 0.7, fs * 0.4 + ctx.measureText(text).width / 2);
-    label(ctx, text, { x: origin.x + out * away, y: origin.y - fs * 0.25 }, names, INK.muted, "center", "bottom", 400);
+    ctx.lineWidth = fs * 0.07;
+    line(origin, { x: origin.x + out * frame.scale, y: origin.y });
+    const yNumber = origin.y - fs * 0.25;
+    const numbers: typeof taken = [];
+    for (const r of rings) {
+      const x = r.r * frame.scale;
+      const disc = r.speed === rings[0].speed;
+      const weight = disc ? 700 : 400;
+      const text = String(r.speed);
+      const size = fs * 1.1;
+      const width = widthOf(text, weight, size);
+      ctx.globalAlpha = r.alpha;
+      ctx.strokeStyle = disc ? SEA.edge : INK.muted;
+      ctx.lineWidth = fs * (disc ? 0.12 : 0.07);
+      line({ x: origin.x + out * x, y: origin.y - fs * 0.26 }, { x: origin.x + out * x, y: origin.y + fs * 0.26 });
+      // A number outside the picture, or under the unit at its edge, goes.
+      const box = { x: origin.x + out * x, y: yNumber - size * 0.43, w: width, h: size * 0.85 };
+      const alpha = r.number * ramp((unit - x - width / 2) / fs, 0.05, 0.3) * clear(box);
+      if (alpha <= 0) continue;
+      ctx.globalAlpha = alpha;
+      label(ctx, text, { x: box.x, y: yNumber }, size, disc ? NAVY : INK.muted, "center", "bottom", weight);
+      numbers.push({ ...box, alpha });
+    }
+    taken.push(...numbers);
+    ctx.globalAlpha = clear({ x: origin.x + out * (unit + unitWidth / 2), y: yNumber - names * 0.43, w: unitWidth, h: names * 0.85 });
+    label(ctx, o.labels.unit, { x: origin.x + out * unit, y: yNumber }, names, INK.muted, out < 0 ? "right" : "left", "bottom", 400);
+    ctx.globalAlpha = 1;
   }
 
-  // The surface arrows and where their names go. Seen from the side the arrows lie on one line: the wind's
-  // name rises above it and the total flow's sinks below it. A current that runs along the wind shares its
-  // line whatever the camera does: then the two names stand beside their arrows, one on each side.
-  const W0 = at ? at(0) : null;
-  const surfaceTip = W0 ? tipAt(W0, 0) : origin;
-  const windTip = at3(0, o.wind.speed / DISC_WIND, 0);
-  const totalTip = at && o.total ? at3(o.total.re / DISC_FLOW, o.total.im / DISC_FLOW, 0) : null;
-  const sinPitch = Math.sin((cam.pitch * Math.PI) / 180);
-  const edgeOn = Math.max(0, 1 - sinPitch / 0.3) * fs * 1.15;
-  // A name fades with its arrow: it would cover the centre when the arrow is shorter than itself.
-  const visible = (tip: Point) => Math.min(1, Math.max(0, Math.hypot(tip.x - origin.x, tip.y - origin.y) / fs - 0.6));
-  const shared = W0 && !o.total ? sharedLine((Math.atan2(W0.re, W0.im) * 180) / Math.PI) * visible(surfaceTip) : 0;
-  const nameOf = (text: string, tip: Point, side: 1 | -1, beside: number, dy: number) => {
-    ctx.font = `700 ${0.85 * fs}px ${FONT}`;
-    const box = { w: ctx.measureText(text).width + 6, h: fs * 1.05 };
-    const p = tipName(origin, tip, { w, h }, box, fs * 0.35, side, beside);
-    return { text, x: p.x, y: p.y + dy, box, alpha: visible(tip) };
-  };
-  const inward: 1 | -1 = o.turn === 1 ? -1 : 1;
-  const windName = nameOf(o.labels.wind, windTip, inward, shared, -edgeOn * (1 - shared));
+  // The words at the Ekman depth's arrow, under the surface's own; and the sentence where there is no current,
+  // in the middle of the column, or from above, where that is the surface centre, below it.
+  const deep = d && d.depth <= COLUMN_DEPTH ? { from: at3(0, 0, zOf(d.depth)), tip: tipAt(at!(d.depth), d.depth) } : null;
+  const left = d && deep ? nameOf(d.left, deep.tip, o.turn, 0, 0, deep.from, names) : null;
+  if (left && deep) {
+    left.alpha = upright * ramp((deep.from.y - origin.y) / fs, 1.5, 2.5) * clear(left);
+    taken.push(left);
+  }
+  const empty: Name | null = !at && o.labels.empty ? { text: o.labels.empty, x: w / 2, y: yAt(zEnd / 2) + fs * 1.5 * (1 - upright), w: widthOf(o.labels.empty, 700, fs), h: fs, alpha: 1 } : null;
+  if (empty) taken.push(empty);
 
   // North and east, inside the rim and off their axes, where the wind and the total flow run. A disc too
-  // small for them, or so nearly edge-on that the arrows would strike them through, goes without, and one
-  // under the wind's name gives way to it.
-  const open = Math.min(1, Math.max(0, (frame.scale * sinPitch) / fs - 1.2));
-  const mark = (text: string, p: Point) => {
-    const dx = Math.max(0, Math.abs(p.x - windName.x) - windName.box.w / 2);
-    const dy = Math.max(0, Math.abs(p.y - windName.y) - windName.box.h / 2);
-    const clear = at ? Math.min(1, Math.max(0, (Math.hypot(dx, dy) / fs - 0.3) / 0.4)) : 1;
-    ctx.globalAlpha = clear * open * Math.min(1, Math.max(0, frame.scale / fs - 4));
-    label(ctx, text, p, names, INK.muted, "center", "middle", 400);
+  // small for them, or so nearly edge-on that the arrows would strike them through, goes without.
+  const open = ramp((frame.scale * sinPitch) / fs, 1.2, 2.2) * ramp(radius, 4, 5);
+  const marks = () => {
+    for (const [text, p] of [[o.labels.north, at3(-0.27, 0.85, 0)], [o.labels.east, at3(0.85, -0.27, 0)]] as const) {
+      ctx.globalAlpha = open * clear({ ...p, w: widthOf(text, 400, names), h: names * 0.85 });
+      label(ctx, text, p, names, INK.muted, "center", "middle", 400);
+    }
     ctx.globalAlpha = 1;
   };
-  ctx.globalAlpha = 1;
-  mark(o.labels.north, at3(-0.27, 0.85, 0));
-  mark(o.labels.east, at3(0.85, -0.27, 0));
 
   // The axis, and the depths along the column's left side (inside the picture when zoomed in).
   const xRuler = Math.max(xL, fs * 4);
@@ -290,7 +399,7 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
     ctx.lineWidth = 1.2;
     line(origin, at3(0, 0, zEnd));
     const step = depthStep((COLUMN_HEIGHT / COLUMN_DEPTH) * frame.scale, fs * 1.9);
-    const dY = o.d != null && o.labels.d && o.d <= COLUMN_DEPTH ? yAt(zOf(o.d)) : null;
+    const dY = d && d.depth <= COLUMN_DEPTH ? yAt(zOf(d.depth)) : null;
     for (let m = step; m <= COLUMN_DEPTH; m += step) {
       const y = yAt(zOf(m));
       // Set for every mark: the number's white halo leaves its own stroke behind.
@@ -299,49 +408,84 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
       line({ x: xRuler - fs * 0.35, y }, { x: xRuler, y });
       // A depth's number gives way to the Ekman depth's when the two would touch.
       if (dY !== null && Math.abs(y - dY) < fs * 1.05) continue;
-      label(ctx, o.labels.depthTick(-m), { x: xRuler - fs * 0.55, y }, names, INK.muted, "right", "middle", 400);
+      const text = o.labels.depthTick(-m);
+      const width = widthOf(text, 400, names);
+      ctx.globalAlpha = upright * clear({ x: xRuler - fs * 0.55 - width / 2, y, w: width, h: names * 0.85 });
+      label(ctx, text, { x: xRuler - fs * 0.55, y }, names, INK.muted, "right", "middle", 400);
+      ctx.globalAlpha = upright;
     }
-    if (dY !== null && o.labels.d) {
+    if (d && dY !== null) {
       ctx.strokeStyle = NAVY;
       ctx.lineWidth = 1.2;
       line({ x: xRuler - fs * 0.45, y: dY }, { x: xRuler + fs * 0.45, y: dY });
       ctx.setLineDash([2, 5]);
       line({ x: xRuler + fs * 0.45, y: dY }, { x: frame.cx, y: dY });
       ctx.setLineDash([]);
-      label(ctx, o.labels.d, { x: xRuler - fs * 0.55, y: dY }, names, NAVY, "right", "middle", 400);
+      const width = widthOf(d.name, 700, fs);
+      ctx.globalAlpha = upright * clear({ x: xRuler - fs * 0.55 - width / 2, y: dY, w: width, h: fs * 0.85 });
+      label(ctx, d.name, { x: xRuler - fs * 0.55, y: dY }, fs, NAVY, "right", "middle");
+      ctx.globalAlpha = upright;
+    } else if (d) {
+      // Inside the near edge of the column's foot; under it when the column is seen from the side.
+      label(ctx, d.beyond, { x: frame.cx, y: yAt(zEnd) + Math.max(sinPitch * frame.scale - fs * 0.9, fs * 0.9) }, fs, NAVY, "center", "middle");
     }
     if (restBelow && o.labels.below) {
       // On the near side of the column, halfway between the layer's bottom and 200 m: half a radius to
       // the right the near edge of a ring is √(1 − 1/4) of a radius in front of the axis.
       const front = Math.sqrt(0.75) * sinPitch * frame.scale;
-      label(ctx, o.labels.below, { x: frame.cx + frame.scale / 2, y: yAt((zOf(shown) + zEnd) / 2) + front }, fs, INK.muted, "center", "middle", 400);
+      const p = { x: frame.cx + frame.scale / 2, y: yAt((zOf(shown) + zEnd) / 2) + front };
+      ctx.globalAlpha = upright * clear({ ...p, w: widthOf(o.labels.below, 400, fs), h: fs * 0.85 });
+      label(ctx, o.labels.below, p, fs, INK.muted, "center", "middle", 400);
     }
   }
   ctx.globalAlpha = 1;
 
+  const write = (n: Name | null, color: string, size = fs) => {
+    if (!n || n.alpha <= 0) return;
+    ctx.globalAlpha = n.alpha;
+    label(ctx, n.text, n, size, color, "center", "middle");
+    ctx.globalAlpha = 1;
+  };
+  // The wind's line grows with its speed, the only thing about it that is not a direction.
+  const windWidth = fs * (0.09 + 0.011 * o.wind.speed);
+  const drawWind = () => arrow(ctx, origin, windTip, fs * 0.8 + windWidth, NAVY, windWidth, { open: true, dash: o.wind.blows ? [] : [fs * 0.42, fs * 0.28] });
+
   if (!at) {
-    // In the middle of the column; from above, where that is the surface centre, below the scale's label.
-    if (o.labels.empty) label(ctx, o.labels.empty, { x: w / 2, y: yAt(zEnd / 2) + fs * 1.5 * (1 - upright) }, fs, INK.muted, "center", "middle");
+    marks();
+    drawWind();
+    write(windName, NAVY);
+    write(empty, INK.muted);
     return;
   }
 
   // One arrow per depth, deepest first, fading with depth.
-  for (let j = ARROWS; j >= 1; j--) {
-    const depth = (j / ARROWS) * shown;
-    ctx.globalAlpha = 0.3 + 0.7 * (1 - j / ARROWS);
-    arrow(ctx, at3(0, 0, zOf(depth)), tipAt(at(depth), depth), fs * 0.5, TEAL, 1.6);
+  const arrows = d ? spiralArrows(d.depth, shown) : Array.from({ length: ARROWS }, (_, j) => ({ depth: ((j + 1) / ARROWS) * shown, alpha: 1 - (0.7 * (j + 1)) / ARROWS }));
+  for (const { depth, alpha } of arrows.reverse()) {
+    ctx.globalAlpha = alpha;
+    arrow(ctx, at3(0, 0, zOf(depth)), tipAt(at(depth), depth), fs * 0.5, TEAL, fs * 0.11);
   }
   ctx.globalAlpha = 1;
 
   // The tips: the Ekman spiral.
   ctx.strokeStyle = TEAL;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = fs * 0.105;
   path(tips(at, 240));
   ctx.stroke();
   if (o.dotted) {
     ctx.lineCap = "round";
     compare(o.dotted, [0.1, 5], RUST, 2.4);
     ctx.lineCap = "butt";
+  }
+
+  // Over the deeper arrows, which would strike the letters through.
+  marks();
+
+  // The current at the Ekman depth: 37% of the surface's, one radian further round.
+  if (deep && upright > 0) {
+    ctx.globalAlpha = upright;
+    arrow(ctx, deep.from, deep.tip, fs * 0.65, TEAL, fs * 0.19);
+    ctx.globalAlpha = 1;
+    write(left, TEAL, names);
   }
 
   // The depth looked at.
@@ -353,25 +497,25 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
     path(ring(z, 0.35));
     ctx.stroke();
     ctx.setLineDash([]);
-    arrow(ctx, at3(0, 0, z), tipAt(at(o.probe), o.probe), fs * 0.6, NAVY, 2.4);
+    arrow(ctx, at3(0, 0, z), tipAt(at(o.probe), o.probe), fs * 0.65, NAVY, fs * 0.17);
   }
 
   // The surface: wind, surface current, total flow, each with its number.
-  if (totalTip) arrow(ctx, origin, totalTip, fs * 0.75, RUST, 3);
-  const pair = [
-    { tip: windTip, draw: () => arrow(ctx, origin, windTip, fs * 0.8, NAVY, 3, o.wind.blows ? [] : [6, 4]) },
-    { tip: surfaceTip, draw: () => arrow(ctx, origin, surfaceTip, fs * 0.75, TEAL, 3) },
-  ].sort((p, q) => Math.hypot(q.tip.x - origin.x, q.tip.y - origin.y) - Math.hypot(p.tip.x - origin.x, p.tip.y - origin.y));
+  if (totalTip) arrow(ctx, origin, totalTip, fs * 0.9, RUST, fs * 0.16, { open: true });
   // The longer one first: where both run along one line the shorter one stays in sight.
-  for (const p of pair) p.draw();
-  const write = (n: ReturnType<typeof nameOf>, color: string) => {
-    ctx.globalAlpha = n.alpha;
-    label(ctx, n.text, { x: n.x, y: n.y }, fs, color, "center", "middle");
-    ctx.globalAlpha = 1;
-  };
+  const length = (tip: Point) => Math.hypot(tip.x - origin.x, tip.y - origin.y);
+  const drawSurface = () => arrow(ctx, origin, surfaceTip, fs * 0.8, TEAL, fs * 0.22);
+  for (const draw of length(windTip) >= length(surfaceTip) ? [drawWind, drawSurface] : [drawSurface, drawWind]) draw();
+  // A current too slow for an arrow is a dot.
+  ctx.globalAlpha = 1 - ramp(length(surfaceTip) / fs, 0.4, 0.9);
+  ctx.fillStyle = TEAL;
+  ctx.beginPath();
+  ctx.arc(origin.x, origin.y, fs * 0.22, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.globalAlpha = 1;
   write(windName, NAVY);
-  if (totalTip) write(nameOf(o.labels.total, totalTip, o.turn, 0, edgeOn), RUST);
-  write(nameOf(o.labels.surface, surfaceTip, o.turn, shared, 0), TEAL);
+  write(totalName, RUST);
+  write(surfaceName, TEAL);
 }
 
 /** A tick number with a true minus and no binary noise (−0.5, −2, −2.5). */
@@ -392,7 +536,8 @@ export type ModesLabels = {
 /**
  * Slide 11's picture: the eigenvalues λ_n per hour on the line Im λ = −f, the stable half-plane teal,
  * the growing one rust, −k, −9k, −25k over the points and numbers per hour under the axis. The frame
- * is lib/ocean/ekman-lab `modesFrame` (Im fixed at ±0.7, Re in steps), so the sliders move the points.
+ * is lib/ocean/ekman-lab `modesFrame` (Im ±0.7 for every f of the Earth, Re in steps), so the sliders move
+ * the points.
  * λ₀ (the simulator's mode) is rust as on the slide.
  */
 export function drawModes(ctx: CanvasRenderingContext2D, w: number, h: number, fs: number, o: { modes: readonly ModeRow[]; fh: number; labels: ModesLabels }): void {
