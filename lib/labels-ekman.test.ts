@@ -1,5 +1,5 @@
 /**
- * Round 17 (AF), round 18 (AG): the Ekman views' formatters. Expectations derived by hand from the final slides'
+ * Round 17 (AF) to 19 (AH): the Ekman views' formatters. Expectations derived by hand from the final slides'
  * numbers (slide 8 at 30° N, A = 0.1 m²/s, an 8 m/s wind: τ = 1.2 · 0.0013 · 64 = 0.09984 N/m²,
  * d = √(2A/f) = √(0.2 / 7.2921e-5) = 52.37 m) and slide 11 (k = Aπ²/(4H²) per second; per hour at
  * H = 100: 0.1 · 9.8696 / 40000 · 3600 = 0.0888).
@@ -19,22 +19,25 @@ import {
   rowAngleText,
   rowDepthText,
   sigText,
+  spinNoteText,
+  spinText,
   spiralAnswers,
-  spiralNoteText,
-  stopsNoteText,
   stopsSubText,
   stressText,
   surfaceCardText,
   tiltNoteText,
   tiltText,
+  timesText,
   totalCardText,
-  worldFactsText,
   worldName,
 } from "./labels-ekman";
-import { EKMAN_DEFAULTS, spiralModel, stopsModel } from "./ocean/ekman-lab";
+import { EKMAN_DEFAULTS, snapControls, spiralModel, stopsModel, type EkmanControls } from "./ocean/ekman-lab";
+import type { WorldId } from "./ocean/worlds";
 
 const en = labels("en");
 const zh = labels("zh");
+/** The defaults on another world, as its button sets them. */
+const on = (world: WorldId, patch: Partial<EkmanControls> = {}): EkmanControls => ({ ...snapControls(EKMAN_DEFAULTS, { world }), ...patch });
 
 describe("cmText: cm/s to two significant digits", () => {
   it("prints slide 8's column", () => {
@@ -133,7 +136,7 @@ describe("three significant digits for the stress and the total flow", () => {
     expect(sigText(373.8)).toBe("374");
     expect(sigText(0)).toBe("0");
     // The total flow on the Moon: M = 0.09984 / (1025 · 2 · 2.661699e-6 sin 1°) = 1048.4 m²/s; written out.
-    const moon = spiralModel({ ...EKMAN_DEFAULTS, world: "moon", lat: 1 });
+    const moon = spiralModel(on("moon", { lat: 1 }));
     if (!moon) throw new Error("the Moon's spiral exists");
     expect(totalCardText(en, moon)).toBe("1050 m²/s, 90.0° to the right of the wind");
     expect([sigText(10237), sigText(-1234.5), sigText(999.4), sigText(999.6)]).toEqual(["10200", "−1230", "999", "1000"]);
@@ -142,26 +145,62 @@ describe("three significant digits for the stress and the total flow", () => {
   });
 });
 
-describe("the words of round 18: worlds, the hours of wind, the tilted sea", () => {
-  it("names each world with its turn and its gravity, an imagined ocean as imagined", () => {
+describe("the rotation and its presets (round 19)", () => {
+  it("is said as a multiple of the Earth's", () => {
+    // The Moon's 0.0365011 lies between the slider's 0.03 and 0.04; Mars's 0.972041 reads as 0.97.
+    expect([1, 0.5, 0.97204, 0.04, 0.0365011, 2].map((v) => spinText(en, v))).toEqual(["1.00", "0.50", "0.97", "0.04", "0.037", "2.00"].map((v) => `${v} × Earth`));
+    expect([spinText(zh, 0.0365011), spinText(zh, 0), spinText(en, 0)]).toEqual(["0.037 × 地球", "不自转", "none"]);
     expect([worldName(en, "earth"), worldName(en, "mars"), worldName(zh, "moon")]).toEqual(["Earth", "Mars", "月球"]);
-    expect(worldFactsText(en, "earth", 8, false)).toBe("One turn in 23.9 h. Gravity 9.8 m/s².");
-    // The same pull in Martian air: 8 √(1.2 / 0.016) = 69.28, said as about 70 m/s; 1 m/s gives 8.66 → 9,
-    // 25 m/s gives 216.5 → 220.
-    expect(worldFactsText(en, "mars", 8, false)).toBe(
-      "If Mars had an ocean: one turn in 24.6 h. Gravity 3.7 m/s². The wind speed is for the Earth's air; " +
-        "in Mars's thin air the same pull |τ| takes a wind of about 70 m/s.",
-    );
-    expect(worldFactsText(en, "mars", 1, false)).toContain("about 9 m/s");
-    expect(worldFactsText(en, "mars", 25, false)).toContain("about 220 m/s");
-    // 655.72 h / 24 = 27.32 days.
-    expect(worldFactsText(en, "moon", 8, false)).toContain("If the Moon had an ocean: one turn in 655.7 h (27.3 days). Gravity 1.6 m/s².");
-    expect(worldFactsText(zh, "moon", 8, false)).toBe("假如月球有海洋：自转一圈 655.7 h（27.3 天）。重力加速度 1.6 m/s²。月球没有空气；拉力 |τ| 按地球上的风算。");
-    // The steady wind's sea is flat: no number that nothing on that page depends on.
-    expect(worldFactsText(en, "earth", 8, true)).toBe("One turn in 23.9 h. The sea is flat, so gravity plays no part.");
-    expect(worldFactsText(en, "moon", 8, true)).not.toContain("m/s²");
   });
 
+  it("says how long one turn takes and the f it makes here, in the page's own unit of time", () => {
+    // 23.93447 h; f = 2Ω sin 30° = 7.2921159e-5 /s = 0.262516 per hour.
+    expect(spinNoteText(en, EKMAN_DEFAULTS, "second")).toBe("One turn in 23.9 h; at this latitude f = 7.29 × 10⁻⁵ /s.");
+    expect(spinNoteText(zh, EKMAN_DEFAULTS, "hour")).toBe("转一圈 23.9 h，这个纬度上 f = 0.263（每小时）。");
+    // Half the rotation: 47.86894 h. South of the equator f is negative; on it, 0.
+    expect(spinNoteText(en, { ...EKMAN_DEFAULTS, spin: 0.5, lat: -30 }, "second")).toBe("One turn in 47.9 h; at this latitude f = −3.65 × 10⁻⁵ /s.");
+    expect(spinNoteText(en, { ...EKMAN_DEFAULTS, lat: 0 }, "second")).toBe("One turn in 23.9 h; at this latitude f = 0 /s.");
+    expect(spinNoteText(zh, { ...EKMAN_DEFAULTS, spin: 0 }, "hour")).toBe("不自转时 f = 0。");
+  });
+
+  it("calls Mars's and the Moon's ocean and air supposed, only on their presets", () => {
+    // 655.72 h / 24 = 27.32 days; f = 2π / 655.72 = 0.00958212 per hour.
+    expect(spinNoteText(en, on("moon"), "hour")).toBe("One turn in 655.7 h (27.3 days); at this latitude f = 0.00958 per hour. Suppose the Moon had an ocean, and air like the Earth's.");
+    expect(spinNoteText(zh, on("moon"), "second")).toBe("转一圈 655.7 h（27.3 天），这个纬度上 f = 2.66 × 10⁻⁶ /s。假设月球也有海洋，空气和地球一样。");
+    expect(spinNoteText(en, on("mars"), "second")).toContain("One turn in 24.6 h; at this latitude f = 7.09 × 10⁻⁵ /s. Suppose Mars had an ocean");
+    expect(spinNoteText(en, snapControls(on("moon"), { spin: 0.05 }), "second")).not.toContain("Suppose");
+  });
+});
+
+describe("the rings and the Ekman depth in words (round 19)", () => {
+  it("compares the surface current with the dashed one", () => {
+    const times = (c: EkmanControls) => timesText(en, c, spiralModel(c)!);
+    expect(times(EKMAN_DEFAULTS)).toBe("the slides' case");
+    // 1/√0.0365011 = 5.2342; with 25 m/s of wind 5.2342 · (25/8)² = 51.115; 1 m/s is 1/64 = 0.015625.
+    expect(times(on("moon"))).toBe("5.2 × the dashed one");
+    expect(times(on("moon", { wind: 25 }))).toBe("51 × the dashed one");
+    expect(times({ ...EKMAN_DEFAULTS, wind: 1 })).toBe("0.016 × the dashed one");
+    // As fast in the south, to the other side: not the slides' case.
+    expect(timesText(zh, { ...EKMAN_DEFAULTS, lat: -30 }, spiralModel({ ...EKMAN_DEFAULTS, lat: -30 })!)).toBe("虚线的 1.0 倍");
+  });
+
+  it("says in both languages what the rings mean and what moves d", () => {
+    for (const L of [en, zh]) {
+      for (const note of [L.ekman.note3d, L.ekman.noteStops3d]) {
+        // lib/ocean/column: the dark disc is 5 cm/s.
+        expect(note).toContain("5 cm/s");
+        expect(note).not.toMatch(/[{}]/);
+      }
+      // e^{−1} = 0.3679 and 1 rad = 57.296°.
+      expect(L.ekman.depthLine).toMatch(/37%.*57°/);
+      expect(L.ekman.canvasDLeft).toContain("37%");
+    }
+    // After the stop d describes nothing on the wind-stop page, so its symbols do not name it.
+    expect(en.ekman.stopsSymbols + zh.ekman.stopsSymbols).not.toMatch(/Ekman/);
+  });
+});
+
+describe("the words of round 18: the hours of wind, the tilted sea", () => {
   it("says how long the wind blew and what it made of the slowest mode", () => {
     expect([blowText(en, 12), blowText(zh, 12), blowText(en, Infinity), blowText(zh, Infinity)]).toEqual(["for 12 h", "12 h", "until steady", "直到定常"]);
     // |1 − e^{λ₀ · 12 h}| = 1.3444 of the steady size: past it, and the note says why.
@@ -183,23 +222,17 @@ describe("the words of round 18: worlds, the hours of wind, the tilted sea", () 
     expect(stopsSubText(zh, false, true)).toBe("深度 H 处是海底。t = 0 时风停了，这层水还带着风吹出的海流。");
   });
 
-  it("gives the scale the picture is drawn at", () => {
-    // lib/ocean/column: the disc's rim is 5 cm/s, 8 m/s for the wind, 1.6 m²/s for the total flow.
-    for (const L of [en, zh]) {
-      for (const part of ["5 cm/s", "8 m/s", "1.6 m²/s"]) expect(spiralNoteText(L)).toContain(part);
-      for (const part of ["5 cm/s", "8 m/s"]) expect(stopsNoteText(L)).toContain(part);
-      expect(spiralNoteText(L) + stopsNoteText(L)).not.toMatch(/[{}]/);
-    }
-  });
-
   it("says where the tilt drives the water, and why a flat sea has no g", () => {
     expect([tiltText(en, 0), tiltText(en, 2.5), tiltText(en, 3)]).toEqual(["flat", "2.5 cm per 100 km", "3 cm per 100 km"]);
-    const note = (patch: Partial<typeof EKMAN_DEFAULTS>) => tiltNoteText(en, stopsModel({ ...EKMAN_DEFAULTS, ...patch }));
+    const note = (patch: Partial<EkmanControls>) => tiltNoteText(en, stopsModel({ ...EKMAN_DEFAULTS, ...patch }), "earth");
     expect(note({})).toContain("g is not in the equation");
     // 75.63° at 30° N (ekman-lab.test.ts), to the left in the south, straight downhill on the equator.
     expect(note({ tilt: 3 })).toContain("at the surface 76° to the right of downhill");
     expect(note({ tilt: 3, lat: -30 })).toContain("at the surface 76° to the left of downhill");
-    expect(note({ tilt: 3, lat: 0 })).toContain("straight downhill");
+    expect(note({ tilt: 3, lat: 0 })).toContain("gravity (Earth: g = 9.82 m/s²) keeps a current going straight downhill");
+    expect(note({ tilt: 3, spin: 0 })).toContain("straight downhill");
+    // Whose gravity it is: the world's last chosen.
+    expect(tiltNoteText(zh, stopsModel(on("moon", { tilt: 3 })), "moon")).toContain("重力（月球 g = 1.62 m/s²）");
   });
 });
 
@@ -210,7 +243,7 @@ describe("the wind-stop words", () => {
     // The equator: f = 0, λ_0 = −k is real.
     expect(lambdaHourText(en, { re: -0.0888264, im: -0 })).toBe("−0.0888");
     // The Moon at 1° N: f = 0.0191642 sin 1° = 3.34462e-4 per hour is small, not 0.
-    expect(lambdaHourText(en, stopsModel({ ...EKMAN_DEFAULTS, world: "moon", lat: 1 }).modes[0].lambda)).toBe("−0.0888 − 0.000334i");
+    expect(lambdaHourText(en, stopsModel(on("moon", { lat: 1 })).modes[0].lambda)).toBe("−0.0888 − 0.000334i");
   });
   it("hours to three significant digits", () => {
     expect([11.2579, 1.25088, 0.450316, 123.4].map((h) => hoursText(en, h))).toEqual(["11.3 h", "1.25 h", "0.450 h", "123 h"]);
@@ -227,11 +260,12 @@ describe("the wind-stop words", () => {
     );
     expect(oneLayerText(en, stopsModel({ ...EKMAN_DEFAULTS, lat: -30 }))).toContain("f = −0.263 per hour");
     expect(oneLayerText(en, stopsModel({ ...EKMAN_DEFAULTS, lat: 0 }))).toBe(
-      "On the equator f = 0: the modes fade without turning; the slowest has k = 0.0888 per hour.",
+      "f = 0 (on the equator, or without rotation): the modes fade without turning; the slowest has k = 0.0888 per hour.",
     );
+    expect(oneLayerText(en, stopsModel({ ...EKMAN_DEFAULTS, spin: 0 }))).toContain("without turning");
     // The Moon at 30° N: f = 2π / 655.72 = 0.00958212 per hour. At 1° N one turn takes 655.72 / (2 sin 1°) =
     // 18785.95 h.
-    expect(oneLayerText(en, stopsModel({ ...EKMAN_DEFAULTS, world: "moon" }))).toContain("f = 0.00958 per hour, one turn every 656 h.");
-    expect(oneLayerText(en, stopsModel({ ...EKMAN_DEFAULTS, world: "moon", lat: 1 }))).toContain("f = 0.000334 per hour, one turn every 18786 h.");
+    expect(oneLayerText(en, stopsModel(on("moon")))).toContain("f = 0.00958 per hour, one turn every 656 h.");
+    expect(oneLayerText(en, stopsModel(on("moon", { lat: 1 })))).toContain("f = 0.000334 per hour, one turn every 18786 h.");
   });
 });

@@ -12,6 +12,10 @@
  * Round 18 (AG): both views can stand on another world (its spin changes f), and the wind-stop layer
  * gets a wind that blew for a chosen time and a tilted sea, where gravity acts.
  *
+ * Round 19 (AH): the rotation is a variable of its own, 0 to 2 times the Earth's, and the three worlds are
+ * its presets; each model says how fast its fastest current is, which sets the scale of the sea
+ * (lib/ocean/column `rimSpeed`); a preset moves the picture there instead of jumping (`glideStep`).
+ *
  * Pure: the views and the link, the controls and their snapping, the numbers the pages print
  * (lib/ocean/ekman's closed forms and the profile solver), the clock and the keyboard. The 3D column's
  * scale and camera are lib/ocean/column. components/ocean only draws.
@@ -22,6 +26,7 @@ import {
   bearingRightOfNorth,
   coriolisSI,
   ekmanDepth,
+  layerPeak,
   layerSeries,
   layerSteadyAt,
   MODE_TERMS,
@@ -35,6 +40,7 @@ import {
   spiralAt,
   seriesAt,
   slopeCurrentAt,
+  slopePeak,
   transport,
   windShare,
   type LayerParams,
@@ -55,7 +61,7 @@ import {
   type KeyInput,
   type OceanAction,
 } from "./experiments";
-import { cAbs, cAdd, ZERO, type C } from "./physics";
+import { cAbs, cAdd, OMEGA_PER_SECOND, ZERO, type C } from "./physics";
 import { AIR_DENSITY, WORLD_ORDER, WORLDS, type WorldId } from "./worlds";
 
 // ---------------------------------------------------------------------------------------------
@@ -104,7 +110,9 @@ export type EkmanControls = {
   probe: number;
   /** The layer's depth when the wind stops, m. */
   H: number;
-  /** Whose spin (and, on a tilted sea, whose gravity). */
+  /** The rotation Ω as a multiple of the Earth's: 1 is the Earth, 0 no rotation. */
+  spin: number;
+  /** The world last chosen: whose gravity pulls on a tilted sea. Its preset is on while `spin` is its own. */
   world: WorldId;
   /** How long the wind blew before it stopped, hours; Infinity: until the current was steady. */
   blow: number;
@@ -116,11 +124,12 @@ export type EkmanControls = {
  * The slides' case: 30° N, A = 0.1 m²/s, a wind of about 8 m/s, a flat sea on the Earth; H and the
  * endless wind before the stop are the page's choice.
  */
-export const EKMAN_DEFAULTS: EkmanControls = { lat: 30, A: 0.1, wind: 8, profile: "constant", probe: 0, H: 100, world: "earth", blow: Infinity, tilt: 0 };
+export const EKMAN_DEFAULTS: EkmanControls = { lat: 30, A: 0.1, wind: 8, profile: "constant", probe: 0, H: 100, spin: 1, world: "earth", blow: Infinity, tilt: 0 };
 
 export type Range = { min: number; max: number; step: number };
-export const RANGES: Readonly<Record<"lat" | "A" | "wind" | "probe" | "H" | "blow" | "tilt", Range>> = {
+export const RANGES: Readonly<Record<"lat" | "spin" | "A" | "wind" | "probe" | "H" | "blow" | "tilt", Range>> = {
   lat: { min: -90, max: 90, step: 1 },
+  spin: { min: 0, max: 2, step: 0.01 },
   A: { min: 0.01, max: 0.3, step: 0.01 },
   wind: { min: 1, max: 25, step: 1 },
   probe: { min: 0, max: 5000, step: 1 },
@@ -159,13 +168,27 @@ export function snapControls(c: EkmanControls, patch: Partial<EkmanControls>): E
   if (patch.tilt !== undefined) next.tilt = snapTo(patch.tilt, RANGES.tilt, c.tilt);
   // Own names only: "constructor" or "toString" is found on Object.prototype by `in`.
   if (patch.profile !== undefined && PROFILE_ORDER.includes(patch.profile)) next.profile = patch.profile;
-  if (patch.world !== undefined && WORLD_ORDER.includes(patch.world)) next.world = patch.world;
+  if (patch.spin !== undefined) {
+    next.spin = snapTo(patch.spin, RANGES.spin, c.spin);
+    // The slider can stop on the Earth's own rotation: then it is the Earth again, gravity included.
+    if (next.spin === WORLDS.earth.spin) next.world = "earth";
+  }
+  // A preset's own rotation lies between the slider's steps (0.972, 0.0365).
+  if (patch.world !== undefined && WORLD_ORDER.includes(patch.world)) {
+    next.world = patch.world;
+    next.spin = WORLDS[patch.world].spin;
+  }
   return next;
 }
 
-/** f of the latitude on the chosen world, 1/s. */
-export function coriolisOf(c: Pick<EkmanControls, "lat" | "world">): number {
-  return coriolisSI(c.lat, WORLDS[c.world].omega);
+/** The preset the rotation stands on, or null between them. */
+export function presetOf(c: Pick<EkmanControls, "spin" | "world">): WorldId | null {
+  return c.spin === WORLDS[c.world].spin ? c.world : null;
+}
+
+/** f = 2Ω sin φ for the latitude and the rotation, 1/s; exactly 0 on the equator and without rotation. */
+export function coriolisOf(c: Pick<EkmanControls, "lat" | "spin">): number {
+  return coriolisSI(c.lat, c.spin * OMEGA_PER_SECOND);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -175,8 +198,8 @@ export function coriolisOf(c: Pick<EkmanControls, "lat" | "world">): number {
 export const DRAG_COEFFICIENT = 1.3e-3;
 
 /**
- * τ = ρ_air C_D U² in the Earth's air, N/m² (8 m/s gives 0.0998, the slides' surface current 3.6 cm/s at
- * 30° N). Every world gets this same pull (lib/ocean/worlds `windForSamePull` is the wind it takes there).
+ * τ = ρ_air C_D U², N/m² (8 m/s gives 0.0998, the slides' surface current 3.6 cm/s at 30° N). The air is the
+ * Earth's on every world.
  */
 export function windStressFromSpeed(U: number): number {
   return AIR_DENSITY * DRAG_COEFFICIENT * U * U;
@@ -209,21 +232,25 @@ export type SpiralModel = {
 };
 
 /** The controls the steady wind knows. */
-export type SpiralControls = Pick<EkmanControls, "lat" | "A" | "wind" | "profile" | "world">;
+export type SpiralControls = Pick<EkmanControls, "lat" | "A" | "wind" | "profile" | "spin">;
 
 /** Depths of the table when A changes with depth (the profiles change over 40 m). */
 export const PROFILE_ROWS: readonly number[] = [0, 40, 80, 160];
 
 /** The slides' case (slide 8): drawn dashed beside any other one, at the same scale. */
 export const REFERENCE: EkmanControls = EKMAN_DEFAULTS;
+/** Its current (at 30° N there is one). */
+export const REFERENCE_MODEL: SpiralModel = spiralModel(REFERENCE)!;
 
 export function isReference(c: SpiralControls): boolean {
-  return c.lat === REFERENCE.lat && c.A === REFERENCE.A && c.wind === REFERENCE.wind && c.profile === REFERENCE.profile && c.world === REFERENCE.world;
+  return c.lat === REFERENCE.lat && c.A === REFERENCE.A && c.wind === REFERENCE.wind && c.profile === REFERENCE.profile && c.spin === REFERENCE.spin;
 }
 
 /**
- * The steady current for the controls, or null on the equator, where problem (1)-(3) has no
- * solution (A W″ = 0 makes W a straight line, which cannot vanish deep down and feel the wind).
+ * The steady current for the controls, or null where f = 0 (on the equator, or without rotation): there
+ * problem (1)-(3) has no solution (A W″ = 0 makes W a straight line, which cannot vanish deep down and
+ * feel the wind). `surfaceSpeed` is its fastest current for every friction profile: |W| only falls
+ * with depth, because (A |W|²′)′ = 2A |W′|² ≥ 0 and it vanishes deep down.
  */
 export function spiralModel(c: SpiralControls): SpiralModel | null {
   const f = coriolisOf(c);
@@ -307,14 +334,14 @@ export type ModeRow = {
 export const TILT_UNIT = 1e-7;
 
 /** The controls the wind-stop layer knows. */
-export type StopsControls = Pick<EkmanControls, "lat" | "A" | "wind" | "H" | "world" | "blow" | "tilt">;
+export type StopsControls = Pick<EkmanControls, "lat" | "A" | "wind" | "H" | "spin" | "world" | "blow" | "tilt">;
 
 export type StopsModel = {
   params: LayerParams;
   /** f per hour and k per hour. */
   fh: number;
   kh: number;
-  /** One turn 2π/|f| in hours; null on the equator. */
+  /** One turn 2π/|f| in hours; null where f = 0. */
   period: number | null;
   /** The clock's first time, hours: when the wind began (−T), or 0 after an endless wind. */
   start: number;
@@ -327,6 +354,12 @@ export type StopsModel = {
   modes: ModeRow[];
   /** The tilted sea: gravity's push g s (m/s²) and the current it keeps going; null on a flat sea. */
   slope: SlopeModel | null;
+  /**
+   * No current of these settings is faster than this, m/s, at any depth and time and for EVERY duration of
+   * the wind: the scale of the picture must not change with the clock or the duration. With a tilted
+   * sea it is the sum of the two fastest, which the turning current comes near once a turn.
+   */
+  strongest: number;
 };
 
 export type SlopeModel = {
@@ -381,6 +414,7 @@ export function stopsModel(c: StopsControls): StopsModel {
     share: blow === Infinity ? null : cAbs(windShare(0, blow, params)),
     modes,
     slope,
+    strongest: layerPeak(params, RANGES.blow.max * 3600) + (slope ? slopePeak(params, push) : 0),
   };
 }
 
@@ -390,10 +424,17 @@ export function clockStart(c: Pick<EkmanControls, "blow">): number {
 }
 
 /**
- * Half the height of the eigenvalue picture, per hour: it holds −f at every latitude (|f| ≤ 2Ω = 0.525)
- * with room for a point's name beyond it.
+ * Half the height of the eigenvalue picture, per hour: it holds −f at every latitude of the Earth
+ * (|f| ≤ 2Ω = 0.525, three quarters of it) with room for a point's name beyond it.
  */
 export const MODES_IM_HALF = 0.7;
+
+/** The same for a faster rotation: the line Im λ = −f keeps moving outward, to 0.81 of it at twice the Earth's. */
+export function modesImHalf(fh: number): number {
+  const f = Math.abs(fh);
+  const earth = 0.75 * MODES_IM_HALF;
+  return f <= earth ? MODES_IM_HALF : f / (0.95 - 0.2 * Math.sqrt(earth / f));
+}
 
 /** The real parts the eigenvalue picture can hold, per hour: 1-2-2.5-5 steps (its left edge). */
 export function modesReach(far: number): number {
@@ -406,22 +447,57 @@ export function modesReach(far: number): number {
 
 /**
  * The frame of the eigenvalue picture, per hour: the real axis from −reach (holding −25k) to a
- * little right of 0, the imaginary axis fixed at ±0.7, so the latitude moves the line Im λ = −f and
- * A, H move the points along it (until −25k needs the next step).
+ * little right of 0, the imaginary axis at ±0.7 for every f of the Earth, so latitude and rotation move the
+ * line Im λ = −f and A, H move the points along it (until −25k needs the next step).
  */
 export function modesFrame(modes: readonly ModeRow[]): { xMin: number; xMax: number; yMin: number; yMax: number } {
-  const reach = modesReach(modes[modes.length - 1].lambda.re);
-  return { xMin: -reach, xMax: 0.28 * reach, yMin: -MODES_IM_HALF, yMax: MODES_IM_HALF };
+  const last = modes[modes.length - 1].lambda;
+  const reach = modesReach(last.re);
+  const half = modesImHalf(last.im);
+  return { xMin: -reach, xMax: 0.28 * reach, yMin: -half, yMax: half };
 }
 
 /**
  * The slowest mode is the simulator's one-layer model w′ = (−k − if) w: its k and latitude for the
- * explore experiment, or null when that k is beyond the explore slider or the world is not the Earth
- * (the simulator's f is the Earth's).
+ * explore experiment, or null when that k is beyond the explore slider or the rotation is not the Earth's
+ * (the simulator's f is).
  */
-export function exploreFromStops(c: Pick<EkmanControls, "lat" | "A" | "H" | "world">): Controls | null {
+export function exploreFromStops(c: Pick<EkmanControls, "lat" | "A" | "H" | "spin">): Controls | null {
   const kh = modeK(c.A, c.H) * 3600;
-  return c.world === "earth" && kh <= K_MAX ? { k: snapK(kh), lat: c.lat } : null;
+  return c.spin === WORLDS.earth.spin && kh <= K_MAX ? { k: snapK(kh), lat: c.lat } : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A picture on its way to new settings.
+
+/** The two settings whose steps are large enough to see: a preset's rotation, and the wind (τ ∝ U²). */
+export type Gliding = Pick<EkmanControls, "spin" | "wind">;
+
+/** Seconds in which a small step shrinks by e. */
+const GLIDE_TIME = 0.09;
+/** A long way is covered at this speed, in factors of e per second of the rotation and of the stress. */
+const GLIDE_SPEED = 6;
+/** The rotation glides between 0.01 and 2; to and from 0 it passes through 0.01. */
+const SPIN_FLOOR = RANGES.spin.step;
+
+/**
+ * `dt` seconds further on the way from `shown` to `target`. The SETTINGS move, not the scale: every frame
+ * is the true picture of some rotation and wind, and the rings can be seen sliding in. From the Earth to
+ * the Moon (a factor 27) it takes 0.9 s, a slider's step a tenth of a second. Returns `target`'s own values
+ * once the rest is under 0.4%.
+ */
+export function glideStep(shown: Gliding, target: Gliding, dt: number): Gliding {
+  const move = (from: number, to: number, weight: number) => {
+    const rest = weight * Math.log(to / from);
+    const most = GLIDE_SPEED * dt;
+    const step = Math.min(most, Math.max(-most, rest * (1 - Math.exp(-dt / GLIDE_TIME))));
+    return Math.abs(rest - step) < 0.004 ? to : from * Math.exp(step / weight);
+  };
+  const spin = shown.spin === target.spin ? target.spin : move(Math.max(shown.spin, SPIN_FLOOR), Math.max(target.spin, SPIN_FLOOR), 1);
+  return {
+    spin: spin === SPIN_FLOOR && target.spin < SPIN_FLOOR ? target.spin : spin,
+    wind: shown.wind === target.wind ? target.wind : move(shown.wind, target.wind, 2),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -478,7 +554,7 @@ export function ekmanReducer(s: EkmanState, a: EkmanAction): EkmanState {
     case "camera":
       return { ...s, camera: a.camera };
     case "toggleAnswer":
-      // On the equator there is no steady current and nothing to answer (the button is disabled too).
+      // Where f = 0 there is no steady current and nothing to answer (the button is disabled too).
       if (coriolisOf(s.controls) === 0) return s;
       return { ...s, answer: !s.answer };
     case "closeAnswer":

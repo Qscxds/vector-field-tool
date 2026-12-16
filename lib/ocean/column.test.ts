@@ -1,5 +1,5 @@
 /**
- * Round 18 (AG): the rigid column. Derived by hand for an 800 × 600 canvas with 20 px at the sides, 30 px
+ * Round 18 (AG), round 19 (AH): the rigid column and the rings on the sea. Derived by hand for an 800 × 600 canvas with 20 px at the sides, 30 px
  * on top and 10 px at the bottom: the ball around the body has the radius √(0.8² + 1) = 1.2806248, the
  * room is 380 px to each side and 280 px up and down, so the scale is 280 / 1.2806248 = 218.6433 px.
  */
@@ -11,17 +11,17 @@ import {
   COLUMN_HEIGHT,
   columnFrame,
   depthStep,
-  DISC_FLOW,
   DISC_SPEED,
-  DISC_WIND,
   handStep,
   isAbove,
   NO_HAND,
   orbitBy,
   place,
   project,
-  scaleMarks,
+  rimSpeed,
   sharedLine,
+  speedRings,
+  spiralArrows,
   tipName,
   wheelZoom,
   ZOOM_MAX,
@@ -230,31 +230,11 @@ describe("the body", () => {
     expect(columnFrame(300, 600, CAMERA_3D, PAD).scale).toBe(130);
   });
 
-  it("draws a speed at one length whatever is turned: 5 cm/s reach the rim", () => {
+  it("draws a speed at one length whatever is turned: 5 cm/s reach the edge of the dark disc", () => {
     // Seen from above a current keeps its length on the screen: 3.6 cm/s are 0.72 of the radius.
     const f = columnFrame(800, 600, CAMERA_ABOVE, PAD);
     const tip = place(f, CAMERA_ABOVE, 0.036 / DISC_SPEED, 0, 0);
     expect((tip.x - f.cx) / f.scale).toBeCloseTo(0.72, 12);
-  });
-
-  it("gives the slides' own arrows room on the disc", () => {
-    // The wind of 8 m/s reaches the rim; |W(0)| = 3.60707 cm/s is 0.7214 of it, M = 1.335759 m²/s 0.8348.
-    expect([DISC_SPEED, DISC_FLOW, DISC_WIND]).toEqual([0.05, 1.6, 8]);
-    expect(0.0360707 / DISC_SPEED).toBeCloseTo(0.7214, 4);
-    expect(1.335759 / DISC_FLOW).toBeCloseTo(0.8348, 4);
-  });
-
-  it("keeps a length to measure by when the rim has left the picture", () => {
-    // 200 px per radius in a picture that reaches 300 px from the centre: the rim's 5 cm/s.
-    expect(scaleMarks(200, 300, 20)).toEqual([{ speed: 5, x: 200, alpha: 1 }]);
-    // Twice as large the rim is at 400 px: 2 cm/s, at 2/5 of it; eight times as large 0.5 cm/s at 160 px.
-    expect(scaleMarks(400, 300, 20)).toEqual([{ speed: 2, x: 160, alpha: 1 }]);
-    expect(scaleMarks(1600, 300, 20)).toEqual([{ speed: 0.5, x: 160, alpha: 1 }]);
-    // 10 px from the edge, half of the fade: both at half strength.
-    expect(scaleMarks(290, 300, 20)).toEqual([
-      { speed: 5, x: 290, alpha: 0.5 },
-      { speed: 2, x: 116, alpha: 0.5 },
-    ]);
   });
 
   it("marks the depths by the zoom alone", () => {
@@ -301,12 +281,14 @@ describe("an arrow's name", () => {
     expect(tipName(from, { x: 100, y: 10 }, box, name, 4, 1)).toEqual({ x: 120, y: 5 });
   });
 
-  it("stands beside its tip when it is asked to, so two arrows on one line keep their names apart", () => {
-    // Level with the tip and half its height plus the gap away, 10 px, to the left (up) or right (down).
-    expect(tipName(from, { x: 200, y: 100 }, box, name, 5, -1, 1)).toEqual({ x: 200, y: 90 });
-    expect(tipName(from, { x: 210, y: 100 }, box, name, 5, 1, 1)).toEqual({ x: 210, y: 110 });
-    // A tenth of the way: back by 2.5 of the 25 px beyond the tip, and 2.5 px aside.
-    expect(tipName(from, { x: 200, y: 100 }, box, name, 5, -1, 0.1)).toEqual({ x: 222.5, y: 97.5 });
+  it("stands beside its arrow when it is asked to, so two arrows on one line keep their names apart", () => {
+    const at = (x: number, y: number) => ({ x: expect.closeTo(x, 9), y: expect.closeTo(y, 9) });
+    // Two thirds of the way to the tip, and half its height plus the gap away, 10 px, to the left (up) or
+    // right (down): 100 + 100 · 2/3 and 100 + 110 · 2/3.
+    expect(tipName(from, { x: 200, y: 100 }, box, name, 5, -1, 1)).toEqual(at(500 / 3, 90));
+    expect(tipName(from, { x: 210, y: 100 }, box, name, 5, 1, 1)).toEqual(at(520 / 3, 110));
+    // A tenth of the way back from 225: (25 + 100/3) / 10 = 35/6 px, and as much aside (5 px across per 5 px of gap).
+    expect(tipName(from, { x: 200, y: 100 }, box, name, 5, -1, 0.1)).toEqual(at(225 - 35 / 6, 100 - 35 / 6));
     // Within 12° the two share a line, from 24° on they do not.
     expect([0, 12, -12, 18, -18, 24, 45, 180].map(sharedLine)).toEqual([1, 1, 1, 0.5, 0.5, 0, 0, 0]);
   });
@@ -341,5 +323,132 @@ describe("an arrow's name", () => {
     // 11.7 / 5 times that, 80.5: along the circle 85.5 + 80.5 = 166.0, across it 32.0, together 169.1 px
     // per radian.
     expect(round(from)).toBeLessThan((170 * 0.1 * Math.PI) / 180);
+  });
+});
+
+describe("the rings on the sea (round 19)", () => {
+  const cm = (v: number) => v / 100;
+  const near = (v: number) => expect.closeTo(v, 4);
+
+  it("reaches to 5 cm/s, or to the fastest current when that is faster", () => {
+    expect([rimSpeed(cm(3.607)), rimSpeed(cm(5)), rimSpeed(cm(18.88))]).toEqual([0.05, 0.05, 0.1888]);
+    expect([rimSpeed(0), rimSpeed(Infinity), rimSpeed(Number.NaN)]).toEqual([0.05, 0.05, 0.05]);
+  });
+
+  it("shows the dark disc alone while every current is slower than 5 cm/s", () => {
+    // 12 em per radius: rings 1 cm/s apart would be 2.4 em apart, and spacings under 5 cm/s need 2.8 em.
+    expect(speedRings(0.05, 12)).toEqual([{ speed: 5, r: 1, alpha: 1, number: 1 }]);
+  });
+
+  it("adds a ring every 5 cm/s for a faster current, the dark disc staying 5 cm/s", () => {
+    // The Moon's 18.88 cm/s: 5 / 18.88 = 0.2648 of the radius each, 3.18 em apart: 5, 10 and 15.
+    expect(speedRings(cm(18.88), 12)).toEqual([
+      { speed: 5, r: near(0.2648), alpha: 1, number: 1 },
+      { speed: 10, r: near(0.5297), alpha: 1, number: 1 },
+      { speed: 15, r: near(0.7945), alpha: 1, number: 1 },
+    ]);
+  });
+
+  it("thins out to every 10 cm/s before the rings crowd", () => {
+    // 35.2 cm/s: 5 cm/s are 60 / 35.2 = 1.7045 em, (1.7045 − 1.4) / 0.7 = 0.4351 of their strength, and the
+    // two digits' 1.06 em leave 0.6445 em between the numbers, enough. 40 cm/s: 1.5 em, 0.1429 of the
+    // strength, 0.44 em between: (0.44 − 0.25) / 0.35 = 0.5429 of that for the number 15, 0.0776.
+    const rings = speedRings(cm(35.2), 12);
+    expect(rings.map((r) => r.speed)).toEqual([5, 10, 15, 20, 25, 30, 35]);
+    expect(rings.map((r) => r.alpha)).toEqual([1, 1, near(0.4351), 1, near(0.4351), 1, near((0.2 / 35.2 / 0.1) * 0.4351)]);
+    expect(rings.slice(0, 4).map((r) => r.number)).toEqual([1, 1, near(0.4351), 1]);
+    expect(speedRings(cm(40), 12)[2]).toEqual({ speed: 15, r: 0.375, alpha: near(0.1429), number: near(0.0776) });
+    // 60 cm/s: 5 cm/s are 1 em, only the tens are left, (2 − 1.4) / 0.7 = 0.8571; the 5's number has
+    // (1 − 0.95) / 0.3 = 0.1667 left. 184 cm/s: every 50.
+    const sixty = speedRings(cm(60), 12);
+    expect(sixty.map((r) => r.speed)).toEqual([5, 10, 20, 30, 40, 50]);
+    expect([sixty[0].number, sixty[1].alpha, sixty[5].alpha]).toEqual([near(0.1667), near(0.8571), 1]);
+    expect(speedRings(cm(184), 12).filter((r) => r.number > 0).map((r) => r.speed)).toEqual([50, 100, 150]);
+  });
+
+  it("brings finer rings into a picture enlarged by hand", () => {
+    // Twice as large, 24 em per radius: 1 cm/s is 4.8 em, 0.5 is 2.4 em (too close). Eight times, 96 em:
+    // 0.5 is 9.6 em, 0.1 is 1.92 em.
+    expect(speedRings(0.05, 24).map((r) => r.speed)).toEqual([5, 1, 2, 3, 4]);
+    expect(speedRings(0.05, 96).map((r) => r.speed)).toEqual([5, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5]);
+    // Made very small, the dark disc is all that is left.
+    expect(speedRings(0.05, 1.2).map((r) => r.speed)).toEqual([5]);
+  });
+
+  it("only slides and fades: no ring or number jumps, and one can always be read", () => {
+    const check = (radius: number, to: number) => {
+      let before: Map<number, { alpha: number; number: number }> | null = null;
+      for (let rim = 5; rim < to; rim *= 1.002) {
+        const rings = speedRings(cm(rim), radius);
+        const now = new Map(rings.map((r) => [r.speed, { alpha: r.alpha, number: r.number }]));
+        for (const r of rings) {
+          // At its own place, never past the rim, and never stronger in number than as a ring.
+          expect(r.r).toBeCloseTo(Math.min(1, r.speed / rim), 10);
+          expect(r.alpha).toBeLessThanOrEqual(1);
+          if (r.speed !== 5) expect(r.number).toBeLessThanOrEqual(r.alpha);
+        }
+        // Wherever the rim is, a number stands in the outer 60% of the sea, at 0.4 of its strength or more.
+        expect(rings.some((r) => r.number > 0.4 && r.r > 0.4)).toBe(true);
+        if (before) {
+          for (const v of new Set([...before.keys(), ...now.keys()])) {
+            const [a, b] = [before.get(v), now.get(v)];
+            expect(Math.abs((a?.alpha ?? 0) - (b?.alpha ?? 0))).toBeLessThan(0.05);
+            expect(Math.abs((a?.number ?? 0) - (b?.number ?? 0))).toBeLessThan(0.05);
+          }
+        }
+        before = now;
+      }
+    };
+    // 11 em on the smallest window beside the variables. A phone's 8.8 em have no room for three digits five
+    // times over: between 437 and 526 cm/s (the Moon in a storm) its rings stand with faint numbers or none.
+    for (const radius of [11, 13, 18]) check(radius, 6000);
+    check(8.8, 430);
+  });
+
+  it("never draws a faster current shorter", () => {
+    const length = (v: number) => v / rimSpeed(v);
+    for (let v = 0.001; v < 60; v *= 1.01) expect(length(v * 1.01)).toBeGreaterThanOrEqual(length(v));
+  });
+});
+
+describe("the spiral's arrows (round 19)", () => {
+  it("stand at every fifth of d, down to 3d", () => {
+    // d = 50 m: 10, 20, … 150 m, fading as 1 − z/180, not below 0.35.
+    const arrows = spiralArrows(50, COLUMN_DEPTH);
+    expect(arrows.map((a) => a.depth)).toEqual(Array.from({ length: 15 }, (_, i) => expect.closeTo(10 * (i + 1), 9)));
+    expect([arrows[0].alpha, arrows[4].alpha, arrows[14].alpha]).toEqual([expect.closeTo(17 / 18, 12), expect.closeTo(13 / 18, 12), 0.35]);
+  });
+
+  it("gain their halves where d is long and lose every second one where it is short", () => {
+    // d = 92 m: a tenth is 9.2 m, (9.2 − 8) / 2.4 = half strength. d = 104 m: 10.4 m, all of it, 19 to 200 m.
+    const half = spiralArrows(92, COLUMN_DEPTH);
+    expect(half.length).toBe(21);
+    expect(half[0].alpha / (1 - 9.2 / (3.6 * 92))).toBeCloseTo(0.5, 10);
+    expect(half[1].alpha).toBeCloseTo(1 - 18.4 / (3.6 * 92), 10);
+    expect(spiralArrows(104, COLUMN_DEPTH).length).toBe(19);
+    // The Moon's 274 m: a twentieth, 13.7 m, 14 arrows in the picture.
+    expect(spiralArrows(274, COLUMN_DEPTH).map((a) => a.depth)[0]).toBeCloseTo(13.7, 10);
+    expect(spiralArrows(274, COLUMN_DEPTH).length).toBe(14);
+    // d = 20 m: a fifth is 4 m, (4 − 3) / 2 = half strength, 15 arrows to 60 m.
+    const short = spiralArrows(20, COLUMN_DEPTH);
+    expect(short.length).toBe(15);
+    expect(short[0].alpha / (1 - 4 / 72)).toBeCloseTo(0.5, 10);
+    // Below 15 m the fifths are gone: every 8 m for d = 10 m, with the 4 m ones at half strength.
+    expect(spiralArrows(10, COLUMN_DEPTH).map((a) => Math.round(a.depth))).toEqual([4, 8, 12, 16, 20, 24, 28]);
+    expect([spiralArrows(Infinity, 200), spiralArrows(0, 200)]).toEqual([[], []]);
+  });
+
+  it("appear and go without a jump while d changes", () => {
+    let before: number | null = null;
+    for (let d = 8; d < 5000; d *= 1.004) {
+      const arrows = spiralArrows(d, COLUMN_DEPTH);
+      const ink = arrows.reduce((sum, a) => sum + a.alpha, 0);
+      expect(arrows.length).toBeLessThanOrEqual(26);
+      // An arrow that enters or leaves at the bottom is worth at most 1.
+      if (before !== null) expect(Math.abs(ink - before)).toBeLessThan(1.1);
+      // The shortest d, 8 m, has arrows at 6.4, 12.8 and 19.2 m: 0.778 + 0.556 + 0.35 = 1.68, and faint ones.
+      expect(ink).toBeGreaterThan(1.68);
+      before = ink;
+    }
   });
 });

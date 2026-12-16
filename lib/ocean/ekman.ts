@@ -27,9 +27,9 @@ import { cAbs, cAdd, cDiv, cMul, cScale, OMEGA_PER_SECOND, type C } from "./phys
 /** Density of seawater, kg/m³. */
 export const RHO = 1025;
 
-/** f = 2Ω sin φ in 1/s (the Earth's Ω unless another world's is given); exactly 0 on the equator. */
+/** f = 2Ω sin φ in 1/s (the Earth's Ω unless another one is given); exactly 0 on the equator and without rotation. */
 export function coriolisSI(latDeg: number, omega: number = OMEGA_PER_SECOND): number {
-  if (latDeg === 0) return 0;
+  if (latDeg === 0 || omega === 0) return 0;
   return 2 * omega * Math.sin((latDeg * Math.PI) / 180);
 }
 
@@ -351,6 +351,41 @@ function timeFactors(s: LayerSeries, tSec: number): TimeFactors {
 
 export function windStopAt(z: number, tSec: number, p: LayerParams, terms = MODE_TERMS, blow = Infinity): C {
   return seriesAt(layerSeries(p, terms, blow), z, tSec);
+}
+
+/** The largest value of f on [0, end], found on `n` steps and refined by the parabola through the best three. */
+function peak(f: (x: number) => number, end: number, n: number): number {
+  const at = Array.from({ length: n + 1 }, (_, i) => f((i / n) * end));
+  let best = 0;
+  for (let i = 1; i <= n; i++) if (at[i] > at[best]) best = i;
+  if (best === 0 || best === n) return at[best];
+  const [a, b, c] = [at[best - 1], at[best], at[best + 1]];
+  const bend = 2 * b - a - c;
+  return bend > 0 ? b + ((c - a) * (c - a)) / (8 * bend) : b;
+}
+
+/**
+ * The fastest current a wind can make in the layer, m/s, whatever time it blows: the steady one, or one of
+ * the first `sec` seconds of a wind over water at rest, which overshoots while it turns (4.82 cm/s against
+ * 3.73 at the defaults).
+ *
+ * It is always at the surface: V = W e^{i f t} obeys V_t = A V_zz, so |V| takes its maximum over depth and
+ * time where the water is driven, at z = 0; and once the wind has stopped nothing drives it any more and
+ * the maximum only falls. In time it comes within the first turn: the growing current is
+ * W_s − e^{−i f t} D(t) with |D| falling from |W_s| to 0, so the sum is never again as large as when its
+ * two terms first point the same way, about half a turn after the wind began.
+ */
+export function layerPeak(p: LayerParams, sec: number, terms = MODE_TERMS): number {
+  const steady = cAbs(layerSteadyAt(0, p));
+  if (p.f === 0) return steady;
+  const series = layerSeries(p, terms, sec);
+  const end = Math.min(sec, (2 * Math.PI) / Math.abs(p.f));
+  return Math.max(steady, peak((t) => cAbs(seriesAt(series, 0, t - sec)), end, 64));
+}
+
+/** The fastest current a tilted sea keeps going, m/s: the largest |slopeCurrentAt| over the depth. */
+export function slopePeak(p: Pick<LayerParams, "A" | "H" | "f">, push: number): number {
+  return peak((depth) => cAbs(slopeCurrentAt(-depth, p, push)), p.H, 96);
 }
 
 /**

@@ -14,6 +14,7 @@ import {
   coriolisSI,
   ekmanDepth,
   ekmanRoot,
+  layerPeak,
   layerSeries,
   layerSteadyAt,
   seriesAt,
@@ -27,6 +28,7 @@ import {
   profileAt,
   RHO,
   slopeCurrentAt,
+  slopePeak,
   solveProfile,
   spiralAt,
   surfaceSpeed,
@@ -420,5 +422,52 @@ describe("another world's spin (round 18)", () => {
     expect(coriolisSI(0, 2.661699e-6)).toBe(0);
     // d grows like 1/√Ω and so does the surface speed: at 30° on the Moon √(0.2 / 2.661699e-6) = 274.12 m.
     expect(ekmanDepth(0.1, 2.661699e-6)).toBeCloseTo(274.1167, 3);
+  });
+});
+
+describe("the fastest current of a layer (round 19)", () => {
+  // Expected values from the method of images, outside this repository: the current that grows from rest is
+  // (τ/ρ) i ∫₀ˢ K(x) e^{−ifx} dx at the surface, K = (πAx)^{−1/2} (1 + 2 Σ (−1)^m e^{−m²H²/(Ax)}).
+  const tau = 0.09984;
+  const HOURS72 = 72 * 3600;
+  const peakCm = (p: Partial<LayerParams>) => layerPeak({ A: 0.1, H: 100, f: F30, tau, ...p }, HOURS72) * 100;
+
+  it("is the overshoot of a wind over water at rest where the layer turns fast", () => {
+    // 30° N: 4.82104 cm/s after 8.697 h (the steady current is 3.73259); the pole 3.42307 after 4.375 h;
+    // a layer of 200 m 4.84129.
+    expect(peakCm({})).toBeCloseTo(4.82104, 3);
+    expect(peakCm({ f: 2 * F30 })).toBeCloseTo(3.42307, 3);
+    expect(peakCm({ H: 200 })).toBeCloseTo(4.84129, 3);
+    // To the left in the south, as fast.
+    expect(peakCm({ f: -F30 })).toBeCloseTo(4.82104, 3);
+  });
+
+  it("is the steady current where it grows without turning past it", () => {
+    // The Moon's f: 9.67735 after 72 h, still under the steady 9.68729. Without rotation τH/(ρA) = 9.74049.
+    expect(peakCm({ f: F30 * 0.036501 })).toBeCloseTo(9.68729, 4);
+    expect(peakCm({ f: 0 })).toBeCloseTo(9.740488, 5);
+  });
+
+  it("is passed at no depth and no time, for any duration of the wind", () => {
+    for (const [A, H, f] of [[0.1, 100, F30], [0.02, 60, -2 * F30], [0.3, 200, 0.3 * F30]] as const) {
+      const p: LayerParams = { A, H, f, tau };
+      const most = layerPeak(p, HOURS72) * (1 + 2e-5);
+      for (const blow of [1, 5, 9, 12, 30, 72, Infinity]) {
+        const s = layerSeries(p, MODE_TERMS, blow * 3600);
+        for (let h = Number.isFinite(blow) ? -blow : 0; h <= 48; h += 0.5) {
+          for (const z of [0, -0.03, -0.1, -0.3, -0.6]) expect(cAbs(seriesAt(s, z * H, h * 3600))).toBeLessThanOrEqual(most);
+        }
+      }
+    }
+  });
+
+  it("finds a tilted sea's fastest current below the surface when the layer is deep", () => {
+    // |1 − cosh(mz)/cosh(mH)| g s/f on a grid of 1 cm, outside this repository: H = 100 m at the surface,
+    // 4.604707 cm/s; H = 200 m at 79.9 m, 4.307862 cm/s (the surface has 4.179705).
+    const push = 9.82 * 3e-7;
+    expect(slopePeak({ A: 0.1, H: 100, f: F30 }, push) * 100).toBeCloseTo(4.604707, 5);
+    expect(slopePeak({ A: 0.1, H: 200, f: F30 }, push) * 100).toBeCloseTo(4.307862, 4);
+    // Without rotation it runs downhill, fastest at the surface: g s H²/(2A) = 2.946e-6 · 1e4 / 0.2 = 0.1473 m/s.
+    expect(slopePeak({ A: 0.1, H: 100, f: 0 }, push)).toBeCloseTo(0.1473, 12);
   });
 });

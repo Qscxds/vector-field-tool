@@ -1,14 +1,14 @@
 /**
- * Round 18 (AG): the worlds an imagined ocean can be put on. Ekman's equation knows a world through its
- * rotation rate Ω only (f = 2Ω sin φ): on a flat sea gravity pushes nothing sideways and drops out
- * (the slides' assumption), and the air matters only through the wind stress τ, which the page keeps
- * the same everywhere so that the pictures compare. Gravity enters when the sea is tilted
+ * Round 18 (AG), round 19 (AH): the worlds whose rotation and gravity an ocean can be given. Ekman's
+ * equation knows a world through its rotation rate Ω only (f = 2Ω sin φ): on a flat sea gravity pushes
+ * nothing sideways and drops out (the slides' assumption). Gravity enters when the sea is tilted
  * (lib/ocean/ekman `slopeCurrentAt`).
  *
+ * The ocean, the air and the wind are the Earth's everywhere (round 19, the site owner's "suppose the Moon
+ * had air"): so a world differs by its spin alone, and the pictures compare.
+ *
  * Numbers: NASA's planetary fact sheets (NSSDCA, read 2026-12-15): sidereal rotation 24.6229 h (Mars) and
- * 655.720 h (Moon), mean surface gravity 9.82, 3.73 and 1.62 m/s², air at the surface about
- * 0.016 ± 0.006 kg/m³ on Mars and practically none on the Moon. The Earth keeps the simulator's Ω and
- * the page's air density 1.2 kg/m³.
+ * 655.720 h (Moon), mean surface gravity 9.82, 3.73 and 1.62 m/s². The Earth keeps the simulator's Ω.
  */
 import { OMEGA_PER_SECOND } from "./physics";
 
@@ -19,29 +19,22 @@ export type World = {
   id: WorldId;
   /** One turn about its axis (against the stars), hours. */
   dayHours: number;
-  /** Ω, rad/s. */
-  omega: number;
+  /** Ω as a multiple of the Earth's: 1, 0.972, 0.0365. */
+  spin: number;
   /** Gravity at the surface, m/s². */
   g: number;
-  /** Air density at the surface, kg/m³; null: no air. */
-  air: number | null;
 };
 
-/** Air density on the Earth, kg/m³. */
+/** Air density at the surface, kg/m³: the Earth's, on every world. */
 export const AIR_DENSITY = 1.2;
 
-const turning = (dayHours: number) => ({ dayHours, omega: (2 * Math.PI) / (dayHours * 3600) });
+/** One turn of the Earth, hours. */
+export const EARTH_DAY_HOURS = (2 * Math.PI) / (OMEGA_PER_SECOND * 3600);
+
+const turning = (dayHours: number) => ({ dayHours, spin: EARTH_DAY_HOURS / dayHours });
 
 export const WORLDS: Readonly<Record<WorldId, World>> = {
-  earth: { id: "earth", dayHours: (2 * Math.PI) / (OMEGA_PER_SECOND * 3600), omega: OMEGA_PER_SECOND, g: 9.82, air: AIR_DENSITY },
-  mars: { id: "mars", ...turning(24.6229), g: 3.73, air: 0.016 },
-  moon: { id: "moon", ...turning(655.72), g: 1.62, air: null },
+  earth: { id: "earth", dayHours: EARTH_DAY_HOURS, spin: 1, g: 9.82 },
+  mars: { id: "mars", ...turning(24.6229), g: 3.73 },
+  moon: { id: "moon", ...turning(655.72), g: 1.62 },
 };
-
-/**
- * The wind that pulls on the water there as a wind of U m/s does on the Earth: τ = ρ_air C_D U², so
- * thinner air needs U √(ρ_Earth / ρ_air). Null without air.
- */
-export function windForSamePull(U: number, world: World): number | null {
-  return world.air === null ? null : U * Math.sqrt(AIR_DENSITY / world.air);
-}

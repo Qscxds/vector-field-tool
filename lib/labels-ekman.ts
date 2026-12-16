@@ -1,25 +1,27 @@
 /**
- * Round 17 (AF), round 18 (AG): the words and numbers of the Ekman views. Every sentence is a lib/labels
- * `ekman` template; every number comes from lib/ocean/ekman-lab and lib/ocean/worlds.
+ * Round 17 (AF), round 18 (AG), round 19 (AH): the words and numbers of the Ekman views. Every sentence is
+ * a lib/labels `ekman` template; every number comes from lib/ocean/ekman-lab and lib/ocean/worlds.
  */
 import { fill, type LabelTable } from "./labels";
-import { DISC_FLOW, DISC_SPEED, DISC_WIND } from "./ocean/column";
-import { windStressFromSpeed, type DepthRow, type SpiralModel, type StopsModel } from "./ocean/ekman-lab";
+import { coriolisOf, isReference, presetOf, REFERENCE_MODEL, windStressFromSpeed, type DepthRow, type EkmanControls, type SpiralControls, type SpiralModel, type StopsModel } from "./ocean/ekman-lab";
 import { fixed, trimFixed } from "./ocean/format";
 import { cAbs, type C } from "./ocean/physics";
-import { windForSamePull, WORLDS, type WorldId } from "./ocean/worlds";
+import { EARTH_DAY_HOURS, WORLDS, type WorldId } from "./ocean/worlds";
+
+/** "7.29 × 10⁻⁵", never "7.29e-5". */
+function powerText(v: number, digits: number): string {
+  const [mant, exp] = v.toExponential(digits - 1).split("e");
+  const sup = exp.replace("+", "").replace("-", "⁻").replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)]);
+  return `${mant.replace("-", "−")} × 10${sup}`;
+}
 
 /** A speed in cm/s to two significant digits (3.6, 1.3, 0.49, 0.16, 4.0; 13 and 120 whole). */
 export function cmText(speedMs: number): string {
   const v = speedMs * 100;
   if (!Number.isFinite(v)) return "—";
   if (v === 0) return "0";
-  if (Math.abs(v) < 0.01) {
-    // Deep water: 1.2 × 10⁻⁵, never "1.2e-5".
-    const [mant, exp] = v.toExponential(1).split("e");
-    const sup = exp.replace("+", "").replace("-", "⁻").replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)]);
-    return `${mant.replace("-", "−")} × 10${sup}`;
-  }
+  // Deep water.
+  if (Math.abs(v) < 0.01) return powerText(v, 2);
   return (Math.abs(v) >= 9.95 ? String(Math.round(v)) : v.toPrecision(2)).replace("-", "−");
 }
 
@@ -51,34 +53,26 @@ function directionText(angle: number): string {
 
 const join = (L: LabelTable, parts: readonly string[]): string => parts.reduce((a, b) => fill(L.ocean.twoSentences, { a, b }));
 
+/** The rotation slider's value: "0.50 × Earth"; the Moon's own 0.0365, between two steps, as 0.037. */
+export function spinText(L: LabelTable, spin: number): string {
+  if (spin === 0) return L.ekman.spinNone;
+  const v = fixed(spin, 2);
+  return fill(L.ekman.valueSpin, { v: spin < 0.1 && Number(v) !== spin ? spin.toPrecision(2) : v });
+}
+
 /**
- * What a world changes: its turn and, where the sea can be tilted, its gravity (the steady wind's sea is
- * flat and gravity plays no part); for an imagined ocean also what the wind speed on the slider means there.
+ * Under the rotation slider: how long one turn takes, the f it makes at this latitude (per second on the
+ * spiral's page, per hour beside the wind-stop clock), and that Mars's or the Moon's ocean is imagined.
  */
-export function worldFactsText(L: LabelTable, id: WorldId, U: number, flat: boolean): string {
+export function spinNoteText(L: LabelTable, c: Pick<EkmanControls, "lat" | "spin" | "world">, per: "second" | "hour"): string {
   const e = L.ekman;
-  const w = WORLDS[id];
-  const day = fixed(w.dayHours, 1);
-  const parts = [
-    id === "earth" ? fill(e.worldTurnEarth, { day }) : id === "mars" ? fill(e.worldTurnMars, { day }) : fill(e.worldTurnMoon, { day, days: fixed(w.dayHours / 24, 1) }),
-    flat ? e.worldFlat : fill(e.worldGravity, { g: fixed(w.g, 1) }),
-  ];
-  if (id !== "earth") {
-    const wind = windForSamePull(U, w);
-    // The Martian air density is known to about a third, so this wind to about a fifth: to the next ten.
-    parts.push(wind === null ? e.worldAirMoon : fill(e.worldAirMars, { U: String(wind < 10 ? Math.round(wind) : 10 * Math.round(wind / 10)) }));
-  }
-  return join(L, parts);
-}
-
-/** Under the spiral: what an arrow's length means (the disc's rim, lib/ocean/column). */
-export function spiralNoteText(L: LabelTable): string {
-  return fill(L.ekman.note3d, { speed: String(DISC_SPEED * 100), wind: String(DISC_WIND), flow: String(DISC_FLOW) });
-}
-
-/** Under the wind-stop column: the same scale, and the dashed curve. */
-export function stopsNoteText(L: LabelTable): string {
-  return fill(L.ekman.noteStops3d, { speed: String(DISC_SPEED * 100), wind: String(DISC_WIND) });
+  if (c.spin === 0) return e.spinNoteNone;
+  const h = EARTH_DAY_HOURS / c.spin;
+  const turn = h >= 100 ? fill(e.turnDays, { h: fixed(h, 1), days: fixed(h / 24, 1) }) : fill(e.hoursValue, { v: fixed(h, 1) });
+  const f = coriolisOf(c);
+  const note = per === "hour" ? fill(e.spinNoteHour, { turn, f: sigText(f * 3600) }) : fill(e.spinNoteSecond, { turn, f: f === 0 ? "0" : powerText(f, 3) });
+  const preset = presetOf(c);
+  return preset === "mars" || preset === "moon" ? join(L, [note, preset === "mars" ? e.supposeMars : e.supposeMoon]) : note;
 }
 
 /** Under the wind-stop title: what is at the depth H and what the wind did before the clock starts. */
@@ -107,12 +101,13 @@ export function tiltText(L: LabelTable, tilt: number): string {
   return tilt === 0 ? L.ekman.tiltFlat : fill(L.ekman.valueTilt, { v: trimFixed(tilt, 1) });
 }
 
-/** Under the tilt slider: why a flat sea has no gravity in its equation, or where the tilt drives the water. */
-export function tiltNoteText(L: LabelTable, m: StopsModel): string {
+/** Under the tilt slider: why a flat sea has no gravity in its equation, or whose gravity drives the water where. */
+export function tiltNoteText(L: LabelTable, m: StopsModel, id: WorldId): string {
   if (!m.slope) return L.ekman.tiltNoteFlat;
+  const gravity = { world: worldName(L, id), g: fixed(WORLDS[id].g, 2) };
   const angle = fixed(Math.abs(m.slope.surfaceAngle), 0);
-  if (angle === "0") return L.ekman.tiltNoteEquator;
-  return fill(L.ekman.tiltNote, { angle, side: sideText(L, m.slope.surfaceAngle) });
+  if (angle === "0") return fill(L.ekman.tiltNoteEquator, gravity);
+  return fill(L.ekman.tiltNote, { ...gravity, angle, side: sideText(L, m.slope.surfaceAngle) });
 }
 
 /** "right" when the angle is to the right of the wind or of downhill (both north), "left" otherwise. */
@@ -141,6 +136,13 @@ export function rowAngleText(L: LabelTable, r: DepthRow): string {
 
 export function surfaceCardText(L: LabelTable, m: SpiralModel): string {
   return fill(L.ekman.cardSurfaceValue, { speed: cmText(m.surfaceSpeed), angle: fixed(Math.abs(m.surfaceAngle), 1), side: sideText(L, m.surfaceAngle) });
+}
+
+/** The surface current beside the dashed one, the slides' case: "5.2 × the dashed one". */
+export function timesText(L: LabelTable, c: SpiralControls, m: SpiralModel): string {
+  if (isReference(c)) return L.ekman.cardSlides;
+  const n = m.surfaceSpeed / REFERENCE_MODEL.surfaceSpeed;
+  return fill(L.ekman.cardTimes, { n: n >= 9.95 ? String(Math.round(n)) : n.toPrecision(2) });
 }
 
 export function totalCardText(L: LabelTable, m: SpiralModel): string {

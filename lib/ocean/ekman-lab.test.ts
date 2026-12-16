@@ -1,5 +1,5 @@
 /**
- * Round 17 (AF), round 18 (AG): the Ekman views' state, every number derived by hand. The camera and
+ * Round 17 (AF), round 18 (AG), round 19 (AH): the Ekman views' state, every number derived by hand. The camera and
  * the column's scale are in column.test.ts.
  *
  * The slides' case (30° N, A = 0.1 m²/s, a wind of 8 m/s): τ = 1.2 · 0.0013 · 8² = 0.09984 N/m²,
@@ -20,14 +20,17 @@ import {
   EKMAN_DEFAULTS,
   ekmanReducer,
   exploreFromStops,
+  glideStep,
   initialEkmanState,
   isReference,
   labEntry,
   labKeyCommand,
   labQuery,
   modesFrame,
+  modesImHalf,
   modesReach,
   MODES_IM_HALF,
+  presetOf,
   RANGES,
   snapControls,
   snapTo,
@@ -40,8 +43,11 @@ import {
 } from "./ekman-lab";
 import type { KeyInput } from "./experiments";
 import { cAbs, cSub } from "./physics";
+import { WORLDS, type WorldId } from "./worlds";
 
 const key = (k: string, target: KeyInput["target"] = "none"): KeyInput => ({ key: k, ctrl: false, meta: false, alt: false, repeat: false, target });
+/** The slides' case with another world's rotation and gravity, as its button sets them. */
+const on = (world: WorldId): EkmanControls => snapControls(EKMAN_DEFAULTS, { world });
 
 describe("the views and the link", () => {
   it("opens the simulator's drag experiment by default and keeps the old lecture links", () => {
@@ -88,12 +94,29 @@ describe("the controls", () => {
     expect([blowToSlider(Infinity), blowFromSlider(73)]).toEqual([73, Infinity]);
   });
 
-  it("take f from the world and the latitude", () => {
+  it("take f from the rotation and the latitude", () => {
     // f = 2Ω sin 30° = Ω: 7.2921159e-5, 2π/88642.44 = 7.088236e-5, 2π/2360592 = 2.661699e-6 rad/s.
-    expect(coriolisOf({ lat: 30, world: "earth" })).toBeCloseTo(7.2921159e-5, 15);
-    expect(coriolisOf({ lat: 30, world: "mars" })).toBeCloseTo(7.088236e-5, 11);
-    expect(coriolisOf({ lat: -30, world: "moon" })).toBeCloseTo(-2.661699e-6, 12);
-    expect(coriolisOf({ lat: 0, world: "moon" })).toBe(0);
+    expect(coriolisOf(on("earth"))).toBeCloseTo(7.2921159e-5, 15);
+    expect(coriolisOf(on("mars"))).toBeCloseTo(7.088236e-5, 11);
+    expect(coriolisOf({ ...on("moon"), lat: -30 })).toBeCloseTo(-2.661699e-6, 12);
+    expect(coriolisOf({ lat: 30, spin: 0.5 })).toBeCloseTo(3.64605795e-5, 15);
+    // Exactly 0 on the equator and without rotation, never −0 in the south.
+    expect([coriolisOf({ lat: 0, spin: 2 }), coriolisOf({ lat: 90, spin: 0 }), coriolisOf({ lat: -90, spin: 0 })].map((f) => Object.is(f, 0))).toEqual([true, true, true]);
+  });
+
+  it("turn the world faster or slower, with three presets (round 19)", () => {
+    const snap = (c: EkmanControls, patch: Partial<EkmanControls>) => snapControls(c, patch);
+    expect([EKMAN_DEFAULTS.spin, presetOf(EKMAN_DEFAULTS)]).toEqual([1, "earth"]);
+    expect([0.123, -1, 3, Number.NaN].map((spin) => snap(EKMAN_DEFAULTS, { spin }).spin)).toEqual([0.12, 0, 2, 1]);
+    // A preset has its own rotation, between the slider's steps.
+    const moon = on("moon");
+    expect([moon.spin, moon.world, presetOf(moon)]).toEqual([WORLDS.moon.spin, "moon", "moon"]);
+    expect(presetOf(on("mars"))).toBe("mars");
+    // Dragged on from there no preset is on, and the sea keeps the Moon's gravity…
+    const between = snap(moon, { spin: 0.04 });
+    expect([between.spin, between.world, presetOf(between)]).toEqual([0.04, "moon", null]);
+    // …until the slider stands on the Earth's own rotation.
+    expect(snap(between, { spin: 1 })).toEqual(EKMAN_DEFAULTS);
   });
 });
 
@@ -120,20 +143,20 @@ describe("the steady wind", () => {
   it("goes deeper and faster where the world turns slowly, at the same angles", () => {
     // The Moon at 30°: d = √(0.2 / 2.661699e-6) = 274.117 m, |W(0)| = 0.09984 / (1025 √2.661699e-7) =
     // 0.188800 m/s, then e^{−1}, e^{−2}, e^{−π} of it. M = 0.09984 / (1025 · 2.661699e-6) = 36.595 m²/s.
-    const moon = spiralModel({ ...EKMAN_DEFAULTS, world: "moon" })!;
+    const moon = spiralModel(on("moon"))!;
     expect(moon.rows.map((r) => Math.round(r.depth))).toEqual([0, 274, 548, 861]);
     expect(moon.rows.map((r) => r.speed * 100)).toEqual([expect.closeTo(18.87997, 4), expect.closeTo(6.94555, 4), expect.closeTo(2.55513, 4), expect.closeTo(0.815877, 5)]);
     expect(moon.rows.map((r) => Math.round(r.angle))).toEqual([45, 102, 160, 225]);
     expect(cAbs(moon.M)).toBeCloseTo(36.595, 3);
     expect(moon.transportAngle).toBe(90);
     // Mars turns almost like the Earth: 2π/88642.44 gives M = 1.374177 instead of 1.335759 m²/s.
-    expect(cAbs(spiralModel({ ...EKMAN_DEFAULTS, world: "mars" })!.M)).toBeCloseTo(1.374177, 5);
+    expect(cAbs(spiralModel(on("mars"))!.M)).toBeCloseTo(1.374177, 5);
   });
 
   it("solves the friction profiles with the world's own spin", () => {
     // (A W′)′ = i f W with A = 0.02 + 0.18 e^(z/40) at 30°, by finite differences on two grids outside this
     // repository: the Earth 3.0881 cm/s at 52.71°, Mars 3.1397 at 52.78°, the Moon 24.9483 at 57.90°.
-    const at = (world: "earth" | "mars" | "moon") => spiralModel({ ...EKMAN_DEFAULTS, world, profile: "weaker" })!;
+    const at = (world: "earth" | "mars" | "moon") => spiralModel({ ...on(world), profile: "weaker" })!;
     expect((["earth", "mars", "moon"] as const).map((w) => at(w).surfaceSpeed * 100)).toEqual([expect.closeTo(3.0881, 3), expect.closeTo(3.1397, 3), expect.closeTo(24.9483, 3)]);
     expect((["earth", "mars", "moon"] as const).map((w) => at(w).surfaceAngle)).toEqual([expect.closeTo(52.7146, 2), expect.closeTo(52.7829, 2), expect.closeTo(57.9026, 2)]);
     // Theorem 2 holds there as well: 36.595 m²/s, 90° to the right.
@@ -141,11 +164,28 @@ describe("the steady wind", () => {
     expect(at("moon").transportAngle).toBeCloseTo(90, 3);
   });
 
+  it("has no steady current without rotation, and a shallower, slower one when it doubles", () => {
+    expect(spiralModel({ ...EKMAN_DEFAULTS, spin: 0 })).toBeNull();
+    // d and |W(0)| go like 1/√f: 52.3708 / √2 = 37.0318 m and 3.60707 / √2 = 2.55058 cm/s.
+    const twice = spiralModel({ ...EKMAN_DEFAULTS, spin: 2 })!;
+    expect(twice.d).toBeCloseTo(37.0318, 3);
+    expect(twice.surfaceSpeed * 100).toBeCloseTo(2.55058, 4);
+  });
+
+  it("is fastest at the surface for every friction profile", () => {
+    for (const profile of ["constant", "weaker", "stronger"] as const) {
+      for (const spin of [0.04, 1, 2]) {
+        const m = spiralModel({ ...EKMAN_DEFAULTS, profile, spin })!;
+        for (let depth = 1; depth <= 200; depth += 7) expect(cAbs(m.at(depth))).toBeLessThan(m.surfaceSpeed);
+      }
+    }
+  });
+
   it("knows the slides' case, whatever the depth looked at", () => {
     expect(isReference(EKMAN_DEFAULTS)).toBe(true);
     const elsewhere: EkmanControls = { ...EKMAN_DEFAULTS, probe: 80, H: 150, blow: 12, tilt: 2 };
     expect(isReference(elsewhere)).toBe(true);
-    expect(isReference({ ...EKMAN_DEFAULTS, world: "mars" })).toBe(false);
+    expect(isReference(on("mars"))).toBe(false);
     expect(isReference({ ...EKMAN_DEFAULTS, A: 0.11 })).toBe(false);
     expect(isReference({ ...EKMAN_DEFAULTS, lat: -30 })).toBe(false);
     expect(isReference({ ...EKMAN_DEFAULTS, profile: "weaker" })).toBe(false);
@@ -245,7 +285,7 @@ describe("the wind stops", () => {
     // 3 cm per 100 km: g s = 9.82 · 3e-7. W(0) = (g s/f)(1 − 1/cosh(mH)), mH = 1.909466 (1 + i):
     // 4.604707 cm/s at 75.629° to the right of downhill; Mars (3.73) 1.796259 at 75.031°; the Moon
     // (1.62) 2.415896 at 6.3305°: it turns too slowly to turn the water aside.
-    const at = (world: "earth" | "mars" | "moon") => stopsModel({ ...EKMAN_DEFAULTS, world, tilt: 3 }).slope!;
+    const at = (world: "earth" | "mars" | "moon") => stopsModel({ ...on(world), tilt: 3 }).slope!;
     expect(at("earth").push).toBeCloseTo(2.946e-6, 15);
     expect([at("earth").surfaceSpeed, at("mars").surfaceSpeed, at("moon").surfaceSpeed].map((v) => v * 100)).toEqual([
       expect.closeTo(4.604707, 5),
@@ -266,7 +306,7 @@ describe("the wind stops", () => {
   });
 
   it("turns by the world's f, fades by A and H alone", () => {
-    const [earth, mars, moon] = (["earth", "mars", "moon"] as const).map((world) => stopsModel({ ...EKMAN_DEFAULTS, world }));
+    const [earth, mars, moon] = (["earth", "mars", "moon"] as const).map((world) => stopsModel(on(world)));
     expect([mars.kh, moon.kh]).toEqual([earth.kh, earth.kh]);
     // One turn at 30° is the world's own rotation period: 2π/(2Ω sin 30°) = 2π/Ω.
     expect(mars.period).toBeCloseTo(24.6229, 10);
@@ -285,8 +325,37 @@ describe("the wind stops", () => {
     expect(modesReach(-1.33240)).toBe(2);
     // H = 20, A = 0.3: k = 0.3 π² / 1600 · 3600 = 6.662, −25k = −166.6: the step 200.
     expect(modesReach(-166.55)).toBe(200);
-    // |f| ≤ 2Ω = 0.525 per hour at the poles: the line Im λ = −f stays inside ±0.7.
-    expect(MODES_IM_HALF).toBeGreaterThan(2 * 0.262516);
+    // |f| ≤ 2Ω = 0.525 per hour at the poles: the line Im λ = −f stays inside ±0.7, at three quarters.
+    expect((2 * 0.262516) / MODES_IM_HALF).toBeCloseTo(0.75, 4);
+  });
+
+  it("makes room for a faster rotation without letting the line stand still (round 19)", () => {
+    expect([modesImHalf(0), modesImHalf(0.262516), modesImHalf(-0.52)]).toEqual([0.7, 0.7, 0.7]);
+    // Where the Earth's range ends, 0.525, the two rules meet: 0.525 / (0.95 − 0.2) = 0.7.
+    expect(modesImHalf(-0.525001)).toBeCloseTo(0.7, 5);
+    // Twice the Earth's rotation at the pole, f = 1.05 per hour: 0.95 − 0.2 √(1/2) = 0.808579 of the height.
+    expect(1.05 / modesImHalf(1.05)).toBeCloseTo(0.808579, 6);
+    expect(1.05 / modesImHalf(-1.05)).toBeCloseTo(0.808579, 6);
+    let share = 0;
+    for (let f = 0.02; f <= 1.06; f += 0.02) {
+      expect(f / modesImHalf(f)).toBeGreaterThan(share);
+      share = f / modesImHalf(f);
+    }
+    const fast = modesFrame(stopsModel({ ...EKMAN_DEFAULTS, lat: 90, spin: 2 }).modes);
+    expect(fast.yMax).toBeCloseTo(modesImHalf(4 * 0.262516), 5);
+    expect(fast.yMin).toBe(-fast.yMax);
+  });
+
+  it("knows its fastest current, whatever the duration and the clock (round 19)", () => {
+    // 4.82104 cm/s: the overshoot of a wind over water at rest (ekman.test.ts), though the endless wind's
+    // current has 3.73259. A tilt of 3 cm per 100 km adds its own fastest, 4.604707.
+    const cm = (patch: Partial<EkmanControls>) => stopsModel({ ...EKMAN_DEFAULTS, ...patch }).strongest * 100;
+    expect([1, 12, 72, Infinity].map((blow) => cm({ blow }))).toEqual([1, 1, 1, 1].map(() => expect.closeTo(4.82104, 3)));
+    expect(cm({ tilt: 3 })).toBeCloseTo(9.425747, 3);
+    expect(cm({ spin: 0 })).toBeCloseTo(9.740488, 5);
+    // Nothing the clock shows is faster, at any depth: 12 h of wind, a tilted sea, 48 h after it.
+    const m = stopsModel({ ...EKMAN_DEFAULTS, blow: 12, tilt: 1.5, lat: 60 });
+    for (let t = -12; t <= 48; t += 0.5) for (let depth = 0; depth < 100; depth += 10) expect(cAbs(m.at(depth, t))).toBeLessThan(m.strongest);
   });
 
   it("hands its slowest mode to the simulator when the explore slider reaches it", () => {
@@ -294,7 +363,48 @@ describe("the wind stops", () => {
     // H = 20 m: k = 0.1 π² / 1600 · 3600 = 2.22 per hour, beyond the slider's 0.1.
     expect(exploreFromStops({ ...EKMAN_DEFAULTS, H: 20 })).toBeNull();
     // The simulator's f is the Earth's.
-    expect(exploreFromStops({ ...EKMAN_DEFAULTS, world: "mars" })).toBeNull();
+    expect(exploreFromStops(on("mars"))).toBeNull();
+    expect(exploreFromStops({ ...EKMAN_DEFAULTS, spin: 0.99 })).toBeNull();
+  });
+});
+
+describe("a picture on its way to new settings (round 19)", () => {
+  const earth = { spin: 1, wind: 8 };
+  const moon = { spin: WORLDS.moon.spin, wind: 8 };
+
+  it("covers a preset's way at a steady pace and a slider's step at once", () => {
+    // ln 0.0365011 = −3.3104: at 6 per second, 0.1 s give e^{−0.6} = 0.548812.
+    expect(glideStep(earth, moon, 0.1)).toEqual({ spin: expect.closeTo(0.548812, 6), wind: 8 });
+    // One step of the slider: ln 1.01 · (1 − e^{−(1/60)/0.09}) = 0.00995033 · 0.169050 = 0.00168210.
+    expect(glideStep(earth, { spin: 1.01, wind: 8 }, 1 / 60).spin).toBeCloseTo(1.0016835, 7);
+    // The wind's pull goes like U²: 2 ln(25/8) is 2.28, so 0.1 s give 8 e^{0.3} = 10.79887 m/s.
+    expect(glideStep(earth, { spin: 1, wind: 25 }, 0.1)).toEqual({ spin: 1, wind: expect.closeTo(10.79887, 5) });
+  });
+
+  it("arrives exactly, from the Earth to the Moon in 0.9 s, without passing it", () => {
+    let s = earth;
+    let frames = 0;
+    while (s.spin !== moon.spin) {
+      const next = glideStep(s, moon, 1 / 60);
+      expect(next.spin).toBeLessThan(s.spin);
+      expect(next.spin).toBeGreaterThanOrEqual(moon.spin);
+      s = next;
+      frames++;
+    }
+    // (3.3104 − 0.54) / 6 = 0.462 s at the steady pace, then 0.09 ln(0.54 / 0.004) = 0.441 s.
+    expect(frames / 60).toBeGreaterThan(0.85);
+    expect(frames / 60).toBeLessThan(0.97);
+    expect(s).toEqual(moon);
+  });
+
+  it("goes to no rotation and back through the slider's smallest step", () => {
+    expect(glideStep({ spin: 0.01, wind: 8 }, { spin: 0, wind: 8 }, 1 / 60).spin).toBe(0);
+    // 0.01 e^{0.6} = 0.018221.
+    expect(glideStep({ spin: 0, wind: 8 }, earth, 0.1).spin).toBeCloseTo(0.018221, 6);
+    let s = earth;
+    for (let i = 0; i < 100; i++) s = glideStep(s, { spin: 0, wind: 8 }, 1 / 60);
+    expect(s).toEqual({ spin: 0, wind: 8 });
+    expect(glideStep(earth, earth, 1 / 60)).toEqual(earth);
   });
 });
 
@@ -359,9 +469,11 @@ describe("the Ekman views' state", () => {
     expect(ekmanReducer(s, { type: "controls", patch: { A: 0.234, profile: "weaker" } }).controls).toMatchObject({ A: 0.23, profile: "weaker" });
   });
 
-  it("has nothing to answer on the equator, so Q does nothing there", () => {
-    const equator = initialEkmanState({ ...EKMAN_DEFAULTS, lat: 0 });
-    expect(ekmanReducer(equator, { type: "toggleAnswer" })).toBe(equator);
+  it("has nothing to answer where f = 0, so Q does nothing there", () => {
+    for (const still of [{ lat: 0 }, { spin: 0 }]) {
+      const s = initialEkmanState({ ...EKMAN_DEFAULTS, ...still });
+      expect(ekmanReducer(s, { type: "toggleAnswer" })).toBe(s);
+    }
     // One degree north f ≠ 0: the answers open as usual.
     expect(ekmanReducer(initialEkmanState({ ...EKMAN_DEFAULTS, lat: 1 }), { type: "toggleAnswer" }).answer).toBe(true);
   });

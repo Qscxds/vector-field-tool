@@ -1,9 +1,16 @@
 /**
- * Round 18 (AG): the 3D water column of the Ekman views, as geometry. It is one rigid body at one fixed
- * scale: the sea surface is a disc whose rim is always 5 cm/s, the column under it is always 200 m deep,
- * and neither a slider nor turning the picture changes their size, so an arrow's length is always
- * proportional to the speed it shows. Only the zoom, which the person uses, changes the scale; an arrow
- * too long for the picture runs off its edge and keeps its name inside (`tipName`).
+ * Round 18 (AG): the 3D water column of the Ekman views, as geometry. It is one rigid body: the sea
+ * surface is a disc, the column under it is always 200 m deep, and neither a slider nor turning the
+ * picture changes their size on the screen; only the zoom, which the person uses, does.
+ *
+ * Round 19 (AH): a current faster than 5 cm/s used to run off the disc. The sea now shows as much speed as
+ * the settings need: a dark disc in its middle is always 5 cm/s, and when a current is faster the numbered
+ * rings (one every 5 cm/s) draw in together and new ones enter at the rim, so that the fastest current
+ * just reaches it (`rimSpeed`, `speedRings`). Currents stay proportional to each other and to the rings.
+ *
+ * Why the rings slide instead of the rim stepping through 5, 10, 20, 50: with steps a faster current is
+ * often drawn SHORTER (at a wind of 9 m/s an arrow of 91% of the disc, at 10 m/s one of 56%), in 31% of
+ * all pairs of wind settings. Sliding, a faster current is never drawn shorter.
  *
  * Model units: the disc's radius is 1, x east, y north, z up, the surface centre at the origin. The
  * camera is orthographic. Pure: components/ocean/draw3d only draws.
@@ -12,12 +19,109 @@
 // ---------------------------------------------------------------------------------------------
 // The scale.
 
-/** What the disc's radius stands for: a current of 5 cm/s… */
+/** The dark disc in the middle of the sea: always 5 cm/s (the slides' surface current is 3.6). */
 export const DISC_SPEED = 0.05;
-/** …a total flow of 1.6 m²/s… */
-export const DISC_FLOW = 1.6;
-/** …and a wind of 8 m/s (the slides' wind reaches the rim). */
-export const DISC_WIND = 8;
+
+/**
+ * What the rim of the sea stands for, m/s: 5 cm/s, or the fastest current of the settings (`strongest`)
+ * when that is faster. It depends on the settings only, never on the clock or the camera, and a slow
+ * current is never enlarged: it looks slow.
+ */
+export function rimSpeed(strongest: number): number {
+  return Number.isFinite(strongest) ? Math.max(DISC_SPEED, strongest) : DISC_SPEED;
+}
+
+/** 0 up to `from`, 1 from `to` on, straight in between: how the marks fade in and out. */
+export function ramp(v: number, from: number, to: number): number {
+  return Math.min(1, Math.max(0, (v - from) / (to - from)));
+}
+
+export type Ring = {
+  /** cm/s. */
+  speed: number;
+  /** Its radius, in radii of the sea. */
+  r: number;
+  /** How strongly the ring shows, 0 to 1. */
+  alpha: number;
+  /** How strongly its number shows, 0 to 1. */
+  number: number;
+};
+
+/**
+ * The spacings of the rings in tenths of a cm/s: 0.1, 0.5, 1, 5, 10, 50, 100, 500, 1000, 2000 cm/s. Each is
+ * a multiple of the one before, so a ring of a wider spacing is also one of every narrower spacing: none
+ * ever moves off its number when a spacing comes or goes. (After 1000 comes 2000, not 5000: four digits
+ * need more room. The sliders' fastest current is 5963 cm/s, next to the equator and almost without rotation.)
+ */
+const RING_STEPS: readonly number[] = [1, 5, 10, 50, 100, 500, 1000, 5000, 10000, 20000];
+const DISC_TENTHS = 50;
+/** The width of one digit of a ring's number, em. */
+const DIGIT = 0.53;
+
+/**
+ * The rings on the sea when its rim is `rim` (m/s) and its radius `radiusEm` em on the screen, the dark
+ * disc's edge (5 cm/s) first among them. Rings 2.1 em apart show fully and fade out until they are 1.4 em
+ * apart, where the next spacing is left: every 5 cm/s, then every 10, 50, 100. Spacings under 5 cm/s are
+ * for a closer look with the zoom and need twice the room. A ring enters at the rim and reaches its full
+ * strength in the outer tenth; a number goes earlier than its ring where it would touch its neighbour.
+ */
+export function speedRings(rim: number, radiusEm: number): Ring[] {
+  const perEm = (rim * 1000) / radiusEm;
+  const apart = (step: number) => step / perEm;
+  const shown = RING_STEPS.map((step) => (step < DISC_TENTHS ? ramp(apart(step), 2.8, 4.2) : ramp(apart(step), 1.4, 2.1)));
+  // The dark disc's edge is always there; its number stays until the next one, 10, or the centre is near.
+  const rings: Ring[] = [{ speed: DISC_TENTHS / 10, r: Math.min(1, DISC_TENTHS / (rim * 1000)), alpha: 1, number: ramp(apart(DISC_TENTHS), 0.95, 1.25) }];
+  const finest = shown.findIndex((a) => a > 0);
+  if (finest < 0) return rings;
+  for (let i = 1; ; i++) {
+    const v = i * RING_STEPS[finest];
+    const r = v / (rim * 1000);
+    if (!(r < 1)) break;
+    if (v === DISC_TENTHS) continue;
+    let k = finest;
+    while (k + 1 < RING_STEPS.length && v % RING_STEPS[k + 1] === 0) k++;
+    const alpha = shown[k] * ramp(1 - r, 0, 0.1);
+    if (alpha <= 0) continue;
+    const room = RING_STEPS[k] < DISC_TENTHS ? 1 : ramp(apart(RING_STEPS[k]) - String(v / 10).length * DIGIT, 0.25, 0.6);
+    rings.push({ speed: v / 10, r, alpha, number: alpha * room });
+  }
+  return rings;
+}
+
+export type DepthArrow = {
+  /** m, ≥ 0. */
+  depth: number;
+  /** How strongly it shows, 0 to 1. */
+  alpha: number;
+};
+
+/**
+ * The depths of the spiral's arrows: every fifth of the Ekman depth d, down to 3d (there 5% of the speed
+ * is left) or to `bottom`. So five arrows are always one d, and they spread out as d grows. Where d is
+ * long their halves come in between (full from 10.4 m apart, gone at 8 m), where it is short every
+ * second one goes (full from 5 m apart, gone at 3 m). The deeper the fainter.
+ */
+export function spiralArrows(d: number, bottom: number): DepthArrow[] {
+  if (!(d > 0) || !Number.isFinite(d)) return [];
+  const shown = (level: number) => {
+    const apart = d / 5 / Math.pow(2, level);
+    return level <= 0 ? ramp(apart, 3, 5) : ramp(apart, 8, 10.4);
+  };
+  let finest = -8;
+  while (shown(finest + 1) > 0) finest++;
+  const apart = d / 5 / Math.pow(2, finest);
+  const arrows: DepthArrow[] = [];
+  const n = Math.floor(Math.min(3 * d, bottom) / apart + 1e-9);
+  for (let i = 1; i <= n; i++) {
+    // An odd multiple belongs to the finest level, 2 · odd to the one above it, and so on.
+    let level = finest;
+    for (let m = i; m % 2 === 0; m /= 2) level--;
+    const alpha = shown(level) * Math.max(0.35, 1 - (i * apart) / (3.6 * d));
+    if (alpha > 0) arrows.push({ depth: i * apart, alpha });
+  }
+  return arrows;
+}
+
 /**
  * The column shows the top 200 m of the ocean, whatever the sliders say (slide 8's deepest row,
  * πd = 165 m, fits). A column fitted to the current would hide what the sliders do: the spiral's
@@ -179,8 +283,9 @@ export function place(f: Frame, cam: Camera, east: number, north: number, up: nu
  * The centre of an arrow's name (a box name.w × name.h): `gap` px beyond the tip b, in the arrow's own
  * direction, so it goes round with the arrow. Where the tip comes near the picture's edge or passes it,
  * the name stays inside and moves beside the shaft, to the right of the arrow's direction on the screen
- * (side 1) or to its left (−1). `beside` asks for that from 0 (no) to 1 (level with the tip), for an arrow
- * that shares its line with another one. The name moves without a jump, whatever is dragged.
+ * (side 1) or to its left (−1). `beside` asks for that from 0 (no) to 1 (beside the arrow, a third of it
+ * back from the tip), for an arrow that shares its line with a longer one, whose name stands beyond its own
+ * tip close by. The name moves without a jump, whatever is dragged.
  */
 export function tipName(a: Point, b: Point, box: { w: number; h: number }, name: { w: number; h: number }, gap: number, side: 1 | -1, beside = 0): Point {
   const len = Math.hypot(b.x - a.x, b.y - a.y);
@@ -191,7 +296,7 @@ export function tipName(a: Point, b: Point, box: { w: number; h: number }, name:
   const reach = (from: number, dir: number, size: number, half: number): number =>
     dir > 1e-9 ? (size - half - from) / dir : dir < -1e-9 ? (half - from) / dir : Infinity;
   const beyond = len + gap + along;
-  const want = beyond - beside * (gap + along);
+  const want = beyond - beside * (gap + along + len / 3);
   const t = Math.min(want, Math.max(0, Math.min(reach(a.x, u.x, box.w, name.w / 2), reach(a.y, u.y, box.h, name.h / 2))));
   // Pushed back by the gap its near edge is level with the tip: by then it stands clear of the shaft, by
   // half its own extent across. Pushed back further it keeps the gap there too.
@@ -205,33 +310,12 @@ export function tipName(a: Point, b: Point, box: { w: number; h: number }, name:
 
 /**
  * How much two arrows from the surface centre share one line (1: their directions on the disc are at most
- * 12° apart, 0: 24° or more). Their names then stand beside them, one on each side, instead of
- * beyond the tips, where the longer arrow runs through the shorter one's name. On a slowly
- * turning world, on the equator and in a wind's first hours the current runs straight downwind.
+ * 12° apart, 0: 24° or more). The shorter one's name then stands beside it instead of beyond its tip, where
+ * the longer one runs. On a slowly turning world, on the equator and in a wind's first hours the current
+ * runs straight downwind.
  */
 export function sharedLine(degreesApart: number): number {
   return Math.min(1, Math.max(0, (24 - Math.abs(degreesApart)) / 12));
-}
-
-/** The speeds the scale line can mark, cm/s: the rim and, for a closer look, some nearer the centre. */
-const SCALE_SPEEDS: readonly number[] = [DISC_SPEED * 100, 2, 1, 0.5];
-
-/**
- * The marks on the line from the surface centre to the rim: speed in cm/s, distance from the centre in px,
- * and how strongly it shows. The rim's 5 cm/s is the only one while it is in the picture (`room` px from
- * the centre). Zoomed in past that, the largest speed still inside takes over, each fading over `fade` px
- * at the edge: there is always a length to measure by, and every mark keeps its place on the disc.
- */
-export function scaleMarks(pxPerRadius: number, room: number, fade: number): { speed: number; x: number; alpha: number }[] {
-  const marks: { speed: number; x: number; alpha: number }[] = [];
-  let left = 1;
-  for (const speed of SCALE_SPEEDS) {
-    const x = (speed / SCALE_SPEEDS[0]) * pxPerRadius;
-    const inside = Math.min(1, Math.max(0, (room - x) / fade));
-    if (left * inside > 0) marks.push({ speed, x, alpha: left * inside });
-    left *= 1 - inside;
-  }
-  return marks;
 }
 
 /**
