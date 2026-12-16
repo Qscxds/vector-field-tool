@@ -8,18 +8,30 @@
  * variables. The column keeps one scale (lib/ocean/column) and the slides' case stays dashed, so every
  * slider visibly stretches, turns or lengthens the spiral.
  */
-import { useCallback, useMemo, type Dispatch } from "react";
+import { useCallback, useEffect, useMemo, useRef, type Dispatch } from "react";
 import { fill, type LabelTable } from "@/lib/labels";
-import { cmText, metresText, probeText, rowAngleText, rowDepthText, sigText, spiralAnswers, stressText, surfaceCardText, totalCardText } from "@/lib/labels-ekman";
+import {
+  cmText,
+  metresText,
+  probeText,
+  rowAngleText,
+  rowDepthText,
+  sigText,
+  spiralAnswers,
+  spiralNoteText,
+  stressText,
+  surfaceCardText,
+  totalCardText,
+} from "@/lib/labels-ekman";
 import { latitudeText } from "@/lib/labels-ocean";
-import { COLUMN_DEPTH, DISC_SPEED } from "@/lib/ocean/column";
+import { COLUMN_DEPTH } from "@/lib/ocean/column";
 import { PROFILE_ORDER, type ProfileId } from "@/lib/ocean/ekman";
-import { isReference, RANGES, REFERENCE, spiralModel, windStressFromSpeed, type EkmanAction, type EkmanState } from "@/lib/ocean/ekman-lab";
+import { isReference, RANGES, REFERENCE, spiralModel, type EkmanAction, type EkmanState } from "@/lib/ocean/ekman-lab";
 import { fixed } from "@/lib/ocean/format";
 import { cAbs } from "@/lib/ocean/physics";
 import { drawColumn } from "./draw3d";
 import { Choice, ColumnBar, WorldControl } from "./EkmanParts";
-import { noFocus, PlotCanvas, Slider, type Draw } from "./ui";
+import { Hold, noFocus, PlotCanvas, Slider, type Draw } from "./ui";
 
 const PROFILE_KEY: Record<ProfileId, keyof LabelTable["ekman"]> = { constant: "profileConstant", weaker: "profileWeaker", stronger: "profileStronger" };
 /** Slide 8's spiral, drawn dashed beside any other case. */
@@ -51,8 +63,8 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
           total: fill(e.canvasTotal, { v: model ? sigText(cAbs(model.M)) : "" }),
           north: e.canvasNorth,
           east: e.canvasEast,
-          scale: fill(e.canvasScale, { v: String(DISC_SPEED * 100) }),
-          still: null,
+          scale: (v) => fill(e.canvasScale, { v: String(v) }),
+          below: null,
           depthTick: (m) => fill(e.canvasDepthTick, { v: fixed(m, 0) }),
           d: model?.d != null ? fill(e.canvasD, { v: metresText(model.d) }) : null,
           empty: model ? null : e.canvasNoSolution,
@@ -64,6 +76,25 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
   const onZoom = useCallback((factor: number) => dispatch({ type: "zoom", factor }), [dispatch]);
   const answers = model && s.answer ? spiralAnswers(L, model) : null;
   const left = model !== null && model.surfaceAngle < 0;
+  // The answers stand at the end of a column that may scroll: opened, they come into view.
+  const answerRef = useRef<HTMLDivElement>(null);
+  const answered = answers !== null;
+  useEffect(() => {
+    if (answered) answerRef.current?.scrollIntoView({ block: "nearest" });
+  }, [answered]);
+
+  const equation = (constant: boolean) => (
+    <>
+      <small>{e.steadyLead}</small>
+      <span className="oc-math">{constant ? e.steadyEquation : e.steadyEquationProfile}</span>
+      <span className="oc-math">{e.steadyConditions}</span>
+      {constant ? <span className="oc-math">{e.steadyDepth}</span> : null}
+    </>
+  );
+  const note = (beside: boolean) => {
+    const own = spiralNoteText(L);
+    return <p className="oc-note">{fill(o.twoSentences, { a: beside ? fill(o.twoSentences, { a: own, b: e.ghostNote }) : own, b: e.dragHint })}</p>;
+  };
 
   return (
     <>
@@ -78,17 +109,14 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
           </li>
         </ol>
         <div className="oc-model oc-row">
-          <small>{e.steadyLead}</small>
-          <span className="oc-math">{profile === "constant" ? e.steadyEquation : e.steadyEquationProfile}</span>
-          <span className="oc-math">{e.steadyConditions}</span>
-          {profile === "constant" ? <span className="oc-math">{e.steadyDepth}</span> : null}
-          <span className="oc-symbols">{e.steadySymbols}</span>
+          <Hold variants={[equation(true), equation(false)]}>{equation(profile === "constant")}</Hold>
+          <span className="oc-symbols oc-wide">{e.steadySymbols}</span>
         </div>
       </section>
 
       <main className="oc-main oc-main-3d">
         <div className="oc-controls oc-area-ctl">
-          <WorldControl L={L} c={s.controls} dispatch={dispatch} />
+          <WorldControl L={L} c={s.controls} dispatch={dispatch} flat />
           <Slider label={o.sliderLat} value={lat} {...RANGES.lat} output={latitudeText(L, lat)} onChange={(v) => dispatch({ type: "controls", patch: { lat: v } })} />
           <Slider
             label={e.sliderWind}
@@ -122,9 +150,7 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
         <figure className="oc-fig oc-area-fig">
           <ColumnBar L={L} camera={s.camera} dispatch={dispatch} />
           <PlotCanvas draw={draw} label={e.viewSpiral} onDrag={onDrag} onZoom={onZoom} />
-          <p className="oc-note">
-            {fill(o.twoSentences, { a: e.note3d, b: dashed ? fill(o.twoSentences, { a: e.ghostNote, b: e.dragHint }) : e.dragHint })}
-          </p>
+          <Hold variants={[note(true)]}>{model ? note(dashed !== null) : <p className="oc-note">{e.dragHint}</p>}</Hold>
         </figure>
 
         <div className="oc-right oc-area-read">
@@ -164,7 +190,7 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
                 </tbody>
               </table>
               {answers ? (
-                <div className="oc-answer" aria-live="polite">
+                <div ref={answerRef} className="oc-answer" aria-live="polite">
                   <h2>{e.answerHeading}</h2>
                   {answers.map((p, i) => (
                     <p key={i}>{p}</p>
@@ -179,12 +205,13 @@ export function EkmanSpiral({ L, s, dispatch, fs }: { L: LabelTable; s: EkmanSta
           )}
         </div>
       </main>
+      <p className="oc-symbols oc-narrow">{e.steadySymbols}</p>
 
       <footer className="oc-bar">
         <button onMouseDown={noFocus} type="button" className="oc-play" aria-pressed={s.answer} disabled={!model} onClick={() => dispatch({ type: "toggleAnswer" })}>
           {s.answer ? e.answerHide : e.answerShow}
         </button>
-        <span className="oc-barnote">{fill(e.tauNote, { tau: sigText(windStressFromSpeed(wind)) })}</span>
+        <span className="oc-barnote">{e.tauNote}</span>
       </footer>
     </>
   );

@@ -182,7 +182,7 @@ export function OceanLab({ initialLocale, initialView }: { initialLocale: Locale
   return (
     <div ref={rootRef} className="oc-root">
       <style>{OC_CSS}</style>
-      <div className="oc-page">
+      <div className={onSimulator ? "oc-page" : "oc-page oc-page-3d"}>
         <header className="oc-top">
           <div className="oc-brand">
             <b>{o.brand}</b>

@@ -7,8 +7,10 @@
  * not fit beside them they take a second row (at most 860 px: title and tools, then the tabs).
  *
  * Round 18 (AG): the Ekman views are three columns, the variables | the 3D column | the numbers; a
- * column that does not fit its height scrolls by itself. At most 860 px: the picture, the variables
- * under it, the numbers, and the page scrolls.
+ * column that does not fit its height scrolls by itself, and in a window too low for the picture the
+ * page does. At most 860 px: the picture, the variables under it, the numbers, what the symbols mean
+ * (so the picture comes early), and the page scrolls.
+ * No control changes the picture's size: words that grow or shrink stand in .oc-hold.
  */
 export const OC_CSS = `
 .oc-root { position: fixed; inset: 0; overflow: auto; background: #ffffff; color: #1C4254; font-family: Arial, "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: clamp(12px, min(1.05vw, 1.95vh), 22px); line-height: 1.35; }
@@ -36,6 +38,7 @@ export const OC_CSS = `
 .oc-math { font-size: 1.12em; color: #0B2D41; }
 .oc-math + .oc-math { margin-left: 1.4em; }
 .oc-symbols { display: block; margin-top: 0.15em; font-size: 0.78em; color: #506C79; }
+.oc-narrow { display: none; }
 .oc-headstack h1 { margin: 0; font-size: 1.95em; line-height: 1.15; font-weight: 700; color: #0B2D41; }
 .oc-headstack .oc-sub { margin-top: 0.2em; }
 .oc-model.oc-row { margin-top: 0.35em; white-space: normal; text-align: left; line-height: 1.45; }
@@ -52,6 +55,9 @@ export const OC_CSS = `
 .oc-field input { grid-column: 1 / -1; box-sizing: border-box; width: 100%; height: 1.2em; margin: 0; accent-color: #007976; }
 .oc-field .oc-switch { margin: 0.2em 0 0; }
 .oc-field .oc-switch button { flex: 1 1 0; padding: 0 0.4em; }
+.oc-hold { display: grid; }
+.oc-hold > * { grid-area: 1 / 1; min-width: 0; }
+.oc-unseen { visibility: hidden; }
 .oc-aside { margin: 0.1em 0 0; font-size: 0.78em; line-height: 1.3; color: #506C79; }
 .oc-sliders { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 2.5em; margin-top: 0.7em; }
 .oc-slider { display: flex; align-items: center; gap: 0.7em; }
@@ -64,9 +70,11 @@ export const OC_CSS = `
 .oc-area-fig { grid-area: fig; }
 .oc-area-read { grid-area: read; }
 .oc-main-3d > .oc-area-read { overflow-y: auto; }
+.oc-main-3d > .oc-area-ctl, .oc-main-3d > .oc-area-read { margin: -4px; padding: 4px; }
 .oc-fig { margin: 0; display: flex; flex-direction: column; min-height: 0; }
 .oc-right { display: flex; flex-direction: column; gap: 0.6em; min-height: 0; }
-.oc-right > .oc-fig { flex: 1 0 auto; }
+.oc-right > .oc-fig { flex: 1 1 auto; }
+.oc-area-read > .oc-fig { flex-shrink: 0; }
 .oc-area-read .oc-canvas { min-height: 8.5em; }
 .oc-cap { height: 1.9em; margin-bottom: 0.2em; display: flex; align-items: center; font-size: 0.82em; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #0B2D41; }
 .oc-cap.oc-plain { text-transform: none; font-size: 0.9em; letter-spacing: 0; }
@@ -99,6 +107,7 @@ export const OC_CSS = `
 .oc-table { width: 100%; border-collapse: collapse; font-size: 0.92em; font-variant-numeric: tabular-nums; }
 .oc-table caption { caption-side: top; text-align: left; padding-bottom: 0.2em; font-size: 0.85em; color: #506C79; }
 .oc-table th { padding: 0.25em 0.55em; text-align: right; font-size: 0.86em; font-weight: 700; color: #0B2D41; border-bottom: 1px solid #C4DCE1; white-space: nowrap; }
+.oc-area-read .oc-table thead th { white-space: normal; vertical-align: bottom; }
 .oc-table td { padding: 0.3em 0.55em; text-align: right; border-bottom: 1px solid #EDF3F4; white-space: nowrap; }
 .oc-table th:first-child, .oc-table td:first-child { text-align: left; padding-left: 0; }
 .oc-who { display: inline-flex; align-items: center; gap: 0.5em; font-weight: 700; color: #0B2D41; }
@@ -126,6 +135,9 @@ export const OC_CSS = `
 .oc-keys { margin: 0; display: flex; justify-content: space-between; gap: 1em; font-size: 0.72em; color: #7D939D; }
 .oc-keys a { color: #7D939D; }
 .oc-root button:focus-visible, .oc-root input:focus-visible, .oc-root a:focus-visible { outline: 2px solid #007976; outline-offset: 2px; }
+@media (min-width: 861px) {
+  .oc-page-3d { min-height: 46em; }
+}
 @media (max-width: 1000px) {
   .oc-main-3d { grid-template-columns: minmax(0, 15em) minmax(0, 1.1fr) minmax(0, 1.1fr); gap: 1.4em; }
 }
@@ -140,12 +152,17 @@ export const OC_CSS = `
   .oc-main, .oc-main-3d { grid-template-columns: minmax(0, 1fr); gap: 1.4em; }
   .oc-main-3d { grid-template-rows: none; grid-template-areas: "fig" "ctl" "read"; }
   .oc-controls, .oc-main-3d > .oc-area-read { overflow-y: visible; }
+  .oc-wide { display: none; }
+  .oc-narrow { display: block; margin: 0; }
+  .oc-switch { height: 2.3em; }
+  .oc-btn.oc-step { min-width: 2.7em; min-height: 2.3em; }
+  .oc-zoomvalue { min-height: 2.6em; }
   .oc-sliders { width: 100%; }
   .oc-sliders .oc-slider { flex: 1 1 100%; flex-wrap: wrap; justify-content: space-between; gap: 0 0.7em; }
   .oc-sliders .oc-slider input { order: 1; flex: 1 1 100%; width: 100%; min-width: 0; margin: 0; }
   .oc-sliders .oc-slider output { min-width: 0; }
   .oc-canvas { flex: none; min-height: 0; aspect-ratio: 1 / 0.85; }
-  .oc-area-fig .oc-canvas { aspect-ratio: 1 / 1; }
+  .oc-area-fig .oc-canvas { aspect-ratio: 1 / 1; max-height: 70vh; max-height: 70svh; }
   .oc-bar { flex-wrap: wrap; }
   .oc-track { order: 9; flex-basis: 100%; }
   .oc-table { display: block; overflow-x: auto; font-size: 0.85em; }

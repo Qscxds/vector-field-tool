@@ -421,6 +421,7 @@ export type EkmanLabelKey =
   | "sliderA"
   | "valueA"
   | "sliderWind"
+  | "sliderWindSpeed"
   | "valueWind"
   | "stressNote"
   | "tauNote"
@@ -444,9 +445,13 @@ export type EkmanLabelKey =
   | "worldEarth"
   | "worldMars"
   | "worldMoon"
-  | "worldFactsEarth"
-  | "worldFactsMars"
-  | "worldFactsMoon"
+  | "worldTurnEarth"
+  | "worldTurnMars"
+  | "worldTurnMoon"
+  | "worldGravity"
+  | "worldFlat"
+  | "worldAirMars"
+  | "worldAirMoon"
   | "dragHint"
   | "canvasWind"
   | "canvasSurface"
@@ -459,6 +464,7 @@ export type EkmanLabelKey =
   | "canvasStill"
   | "canvasWindStopped"
   | "canvasNoSolution"
+  | "canvasFloor"
   | "note3d"
   | "steadyEquationProfile"
   | "sliderLatitude"
@@ -496,7 +502,11 @@ export type EkmanLabelKey =
   | "answerShow"
   | "answerHide"
   | "titleStops"
-  | "subStops"
+  | "stopsBottomStill"
+  | "stopsBottomFloor"
+  | "stopsWindEndless"
+  | "stopsWindFromRest"
+  | "stopsWindFinite"
   | "stopsLead"
   | "stopsEquation"
   | "stopsConditions"
@@ -511,6 +521,7 @@ export type EkmanLabelKey =
   | "valueBlow"
   | "blowForever"
   | "blowNote"
+  | "blowNoteOver"
   | "blowNoteForever"
   | "sliderTilt"
   | "valueTilt"
@@ -529,7 +540,6 @@ export type EkmanLabelKey =
   | "tickK"
   | "tickMk"
   | "noteModes"
-  | "modeTableCaption"
   | "colMode"
   | "colLambdaHour"
   | "colFades"
@@ -1537,9 +1547,10 @@ export const LABELS: Record<Locale, LabelTable> = {
       sliderA: "摩擦 A",
       valueA: "{v} m²/s",
       sliderWind: "风速 U₁₀",
+      sliderWindSpeed: "风速",
       valueWind: "{v} m/s",
       stressNote: "|τ| = {tau} N/m²",
-      tauNote: "|τ| = ρₐ C_D U₁₀² = {tau} N/m²：空气密度 ρₐ = 1.2 kg/m³，拖曳系数 C_D = 0.0013，U₁₀ 是海面上方 10 m 处的风速。τ 指向风吹的方向。",
+      tauNote: "|τ| = ρₐ C_D U₁₀²：空气密度 ρₐ = 1.2 kg/m³（地球的），拖曳系数 C_D = 0.0013，U₁₀ 是海面上方 10 m 处的风速。",
       profileAria: "摩擦随深度",
       profileConstant: "不变",
       profileWeaker: "变弱",
@@ -1560,9 +1571,13 @@ export const LABELS: Record<Locale, LabelTable> = {
       worldEarth: "地球",
       worldMars: "火星",
       worldMoon: "月球",
-      worldFactsEarth: "自转一圈 {day} h，重力 {g} m/s²。",
-      worldFactsMars: "假如火星有海洋：自转一圈 {day} h，重力 {g} m/s²。风的拉力 |τ| 不变；那里的空气稀薄，同样的拉力得约 {U} m/s 的风。",
-      worldFactsMoon: "假如月球有海洋：自转一圈 {day} h（{days} 天），重力 {g} m/s²。月球没有空气，这里假设风的拉力 |τ| 不变。",
+      worldTurnEarth: "自转一圈 {day} h。",
+      worldTurnMars: "假如火星有海洋：自转一圈 {day} h。",
+      worldTurnMoon: "假如月球有海洋：自转一圈 {day} h（{days} 天）。",
+      worldGravity: "重力加速度 {g} m/s²。",
+      worldFlat: "海面是平的，重力不起作用。",
+      worldAirMars: "风速按地球的空气算；火星空气稀薄，同样的拉力 |τ| 需要约 {U} m/s 的风。",
+      worldAirMoon: "月球没有空气；拉力 |τ| 按地球上的风算。",
       dragHint: "拖动可旋转；滚轮、双指或 − + 可缩放。",
       canvasWind: "风 {v} m/s",
       canvasSurface: "表层 {v} cm/s",
@@ -1573,15 +1588,16 @@ export const LABELS: Record<Locale, LabelTable> = {
       canvasDepthTick: "{v} m",
       canvasD: "d = {v} m",
       canvasStill: "静止的水",
+      canvasFloor: "海底",
       canvasWindStopped: "风（已停）",
       canvasNoSolution: "赤道上 f = 0：没有定常海流",
-      note3d: "每支箭头是一个深度上的流速，按比例画：圆盘边缘是 5 cm/s（风是 8 m/s，总输运是 1.6 m²/s）。箭头尖连成 Ekman 螺旋。",
+      note3d: "每支箭头是一个深度上的流速，按比例画：圆盘边缘是 {speed} cm/s（风是 {wind} m/s，总输运是 {flow} m²/s）。箭头尖连成 Ekman 螺旋。",
       steadyEquationProfile: "(A W′)′ = i f W",
       sliderLatitude: "纬度",
       dirEast: "东",
       dirWest: "西",
       ghostNote: "虚线：课件里的情形（地球，北纬 30°，A = 0.1 m²/s，风速 8 m/s）。",
-      tableNoteConstant: "d、2d、πd 处的偏角对任何 A、纬度和风速都相同：它们只改变这些深度和速度，螺旋的形状不变。",
+      tableNoteConstant: "d、2d、πd 处的偏角在任何星球、任何 A、纬度和风速下都相同：它们只改变这些深度和速度。",
       cardSurface: "表层流",
       cardTotal: "总输运",
       cardSurfaceValue: "{speed} cm/s，偏风向{side} {angle}°",
@@ -1590,7 +1606,7 @@ export const LABELS: Record<Locale, LabelTable> = {
       sideLeft: "左",
       depthLine: "Ekman 深度 d = √(2A/|f|) = {d} m",
       probeLine: "在 {z} m 深处：{speed} cm/s，偏风向{side} {angle}°。",
-      equatorNote: "赤道上 f = 0，这个边值问题无解：A W″ = 0 使 W 成为一条直线，它不能既在深处趋于 0，又在海面受到风的拉力。",
+      equatorNote: "赤道上 f = 0，这个边值问题无解：每个深度上都有 A W′ = τ/ρ，W 一直在变，不可能在深处趋于 0。",
       tableCaption: "各深度的海流",
       colDepth: "深度",
       colSpeedCm: "速度 (cm/s)",
@@ -1612,7 +1628,11 @@ export const LABELS: Record<Locale, LabelTable> = {
       answerShow: "显示答案",
       answerHide: "隐藏答案",
       titleStops: "风停之后，每个模态都以速率 f 旋转并衰减",
-      subStops: "深度 H 处的水静止。t = 0 时风停了，这层水还带着风吹出的海流。",
+      stopsBottomStill: "深度 H 处的水静止。",
+      stopsBottomFloor: "深度 H 处是海底。",
+      stopsWindEndless: "t = 0 时风停了，这层水还带着风吹出的海流。",
+      stopsWindFromRest: "风吹过原本静止的水，t = 0 时停下，这层水还带着风吹出的海流。",
+      stopsWindFinite: "风吹了一阵，t = 0 时停下，这层水还带着风吹出的海流。",
       stopsLead: "风停之后",
       stopsEquation: "W_t = −i f W + A W_zz",
       stopsConditions: "W_z(0) = 0，W(−H) = 0",
@@ -1621,19 +1641,20 @@ export const LABELS: Record<Locale, LabelTable> = {
       stopsEquationTilt: "W_t = −i f W + A W_zz + i g s",
       stopsSymbolsTilt: "{base} · g：重力加速度 · s：海面向北每米降低多少米",
       stopsEigen: "λₙ = −(2n+1)² k − i f，k = Aπ²/(4H²)",
-      stopsSymbols: "W = φ(z) e^(λt)，φₙ = cos(μₙ z)，μₙ = (2n+1)π/(2H)，n = 0, 1, 2, … · H：这层水的深度 · z：高度，海面为 0 · t：风停后的时间（公式里以秒计；时钟、k 和 λ 按小时显示） · f = 2Ω sin(纬度)：自转效应 · d = √(2A/|f|)：Ekman 深度 · τ：风应力，指向北 · ρ = 1025 kg/m³：海水密度 · W_t、W_z：对 t、z 的导数",
+      stopsSymbols: "W = u + iv：流速（u 向东，v 向北） · 模态：无风、海面水平时形状不变的解 φₙ(z) e^(λₙt)，φₙ = cos(μₙ z)，μₙ = (2n+1)π/(2H)，n = 0, 1, 2, … · H：这层水的深度 · z：高度，海面为 0 · t：时间，风停时为 0（公式里以秒计，屏幕上以小时计） · f = 2Ω sin(纬度)：自转效应（Ω 为自转角速度） · d = √(2A/|f|)：Ekman 深度 · τ：风应力，指向北 · ρ = 1025 kg/m³：海水密度 · W_t、W_z：对 t、z 的导数",
       sliderH: "层深 H",
       sliderBlow: "风吹了多久",
       valueBlow: "{v} h",
       blowForever: "直到定常",
-      blowNote: "风停时，n = 0 是它定常大小的 {p}%。点「从头开始」再点「播放」，看风怎样吹起海流。",
-      blowNoteForever: "风停时，海流早已稳定，不再变化。",
+      blowNote: "风停时，模态 n = 0 的大小是定常时的 {p}%。点「从头开始」再点「播放」来看。",
+      blowNoteOver: "风停时，模态 n = 0 的大小是定常时的 {p}%：它一边增长一边旋转，冲过了定常大小。点「从头开始」再点「播放」来看。",
+      blowNoteForever: "风一直吹到海流不再变化（定常）。",
       sliderTilt: "海面倾斜",
       valueTilt: "每 100 km 低 {v} cm",
       tiltFlat: "水平",
       tiltNoteFlat: "海面水平时，重力不会把水推向旁边，所以方程里没有 g。",
-      tiltNote: "海面北边低，重力把水推向北方，维持一股偏下坡方向{side} {angle}° 的海流（点线）。图上的倾斜画得很夸张。",
-      tiltNoteEquator: "海面北边低，重力把水推向北方，维持一股正对下坡方向的海流（点线）。图上的倾斜画得很夸张。",
+      tiltNote: "海面北低南高：重力把水推向北方，维持一股海流（点线），表层流向是下坡方向偏{side} {angle}°。图上的倾斜画得很夸张。",
+      tiltNoteEquator: "海面北低南高：重力把水推向北方，维持一股正对下坡方向的海流（点线）。图上的倾斜画得很夸张。",
       markStop: "风停",
       chartModes: "特征值 λₙ",
       canvasStable: "稳定：衰减",
@@ -1645,7 +1666,6 @@ export const LABELS: Record<Locale, LabelTable> = {
       tickK: "−k",
       tickMk: "−{m}k",
       noteModes: "所有 λₙ 都在直线 Im λ = −f 上，所以每个模态转得一样快；实部 −k、−9k、−25k 决定各自衰减得多快。",
-      modeTableCaption: "t = {t} h 时，风吹出的各模态",
       colMode: "模态",
       colLambdaHour: "λₙ（每小时）",
       colFades: "衰减到 1/e 用时",
@@ -1656,12 +1676,12 @@ export const LABELS: Record<Locale, LabelTable> = {
       hoursValue: "{v} h",
       lambdaMinus: "{re} − {im}i",
       lambdaPlus: "{re} + {im}i",
-      oneLayerLine: "最慢的模态 n = 0 就是模拟器的单层模型：w′ = (−k − i f) w，w = u + iv 是那里的流速，k = {k}、f = {f}（每小时），每 {T} h 转一圈。",
+      oneLayerLine: "最慢的模态 n = 0 和模拟器的单层模型形式相同：w′ = (−k − i f) w（w = u + iv 是它的流速），k = {k}、f = {f}（每小时），每 {T} h 转一圈。",
       oneLayerEquator: "赤道上 f = 0：各模态只衰减、不旋转；最慢的 k = {k}（每小时）。",
       openSimulator: "在模拟器中打开",
       simulatorOutOfRange: "它的 k 超出了模拟器滑块的范围（最多每小时 0.1）。",
       simulatorEarthOnly: "模拟器用的是地球的自转，不能打开这个星球的情形。",
-      noteStops3d: "每支箭头是一个深度上此刻的流速，按比例画：圆盘边缘是 5 cm/s（风是 8 m/s）。虚线：风停那一刻的海流。",
+      noteStops3d: "每支箭头是一个深度上此刻的流速，按比例画：圆盘边缘是 {speed} cm/s（风是 {wind} m/s）。虚线曲线：风停时（t = 0）的海流。",
       keysHintSpiral: "按键：9 7 6 或 1–4 模拟器 · ← → 切换视图 · Q 答案 · F 全屏",
       keysHintStops: "按键：9 7 6 或 1–4 模拟器 · ← → 切换视图 · 空格 播放/暂停 · R 从头开始 · [ ] 速度 · F 全屏",
     },
@@ -2501,9 +2521,10 @@ export const LABELS: Record<Locale, LabelTable> = {
       sliderA: "Friction A",
       valueA: "{v} m²/s",
       sliderWind: "Wind U₁₀",
+      sliderWindSpeed: "Wind speed",
       valueWind: "{v} m/s",
       stressNote: "|τ| = {tau} N/m²",
-      tauNote: "|τ| = ρₐ C_D U₁₀² = {tau} N/m²: air density ρₐ = 1.2 kg/m³, drag coefficient C_D = 0.0013, U₁₀: wind speed 10 m above the sea. τ points where the wind blows.",
+      tauNote: "|τ| = ρₐ C_D U₁₀²: air density ρₐ = 1.2 kg/m³ (the Earth's), drag coefficient C_D = 0.0013, U₁₀: wind speed 10 m above the sea.",
       profileAria: "Friction with depth",
       profileConstant: "same",
       profileWeaker: "weaker",
@@ -2524,10 +2545,14 @@ export const LABELS: Record<Locale, LabelTable> = {
       worldEarth: "Earth",
       worldMars: "Mars",
       worldMoon: "Moon",
-      worldFactsEarth: "One turn in {day} h, gravity {g} m/s².",
-      worldFactsMars: "If Mars had an ocean: one turn in {day} h, gravity {g} m/s². The wind's pull |τ| stays the same; in that thin air it would take about {U} m/s.",
-      worldFactsMoon: "If the Moon had an ocean: one turn in {day} h ({days} days), gravity {g} m/s². It has no air; the wind's pull |τ| is kept the same.",
-      dragHint: "Drag to turn it; scroll, pinch or − + to zoom.",
+      worldTurnEarth: "One turn in {day} h.",
+      worldTurnMars: "If Mars had an ocean: one turn in {day} h.",
+      worldTurnMoon: "If the Moon had an ocean: one turn in {day} h ({days} days).",
+      worldGravity: "Gravity {g} m/s².",
+      worldFlat: "The sea is flat, so gravity plays no part.",
+      worldAirMars: "The wind speed is for the Earth's air; in Mars's thin air the same pull |τ| takes a wind of about {U} m/s.",
+      worldAirMoon: "There is no air; the pull |τ| is the one this wind has on the Earth.",
+      dragHint: "Drag to turn the picture; scroll, pinch or − + to zoom.",
       canvasWind: "wind {v} m/s",
       canvasSurface: "surface {v} cm/s",
       canvasTotal: "total flow {v} m²/s",
@@ -2537,15 +2562,16 @@ export const LABELS: Record<Locale, LabelTable> = {
       canvasDepthTick: "{v} m",
       canvasD: "d = {v} m",
       canvasStill: "still water",
+      canvasFloor: "sea floor",
       canvasWindStopped: "wind (stopped)",
       canvasNoSolution: "On the equator f = 0: no steady current",
-      note3d: "Each arrow is the current at one depth, to scale: the rim is 5 cm/s (8 m/s for the wind, 1.6 m²/s for the total flow). The tips trace the Ekman spiral.",
+      note3d: "Each arrow is the current at one depth, to scale: the disk's rim is {speed} cm/s ({wind} m/s for the wind, {flow} m²/s for the total flow). The tips trace the Ekman spiral.",
       steadyEquationProfile: "(A W′)′ = i f W",
       sliderLatitude: "Latitude",
       dirEast: "east",
       dirWest: "west",
       ghostNote: "Dashed: the slides' case (Earth, 30° N, A = 0.1 m²/s, wind 8 m/s).",
-      tableNoteConstant: "At d, 2d and πd the angles are the same for every A, latitude and wind: these only move the depths and change the speeds; the spiral keeps its shape.",
+      tableNoteConstant: "At d, 2d and πd the angles are the same on every world and for every A, latitude and wind: these only move the depths and change the speeds.",
       cardSurface: "Surface current",
       cardTotal: "Total flow",
       cardSurfaceValue: "{speed} cm/s, {angle}° to the {side} of the wind",
@@ -2554,7 +2580,7 @@ export const LABELS: Record<Locale, LabelTable> = {
       sideLeft: "left",
       depthLine: "Ekman depth d = √(2A/|f|) = {d} m",
       probeLine: "At {z} m: {speed} cm/s, {angle}° to the {side} of the wind.",
-      equatorNote: "On the equator f = 0 and the problem has no solution: A W″ = 0 makes W a straight line, which cannot vanish deep down and still feel the wind.",
+      equatorNote: "On the equator f = 0 and the problem has no solution: A W′ = τ/ρ at every depth, so W never levels off and cannot vanish deep down.",
       tableCaption: "The current at each depth",
       colDepth: "Depth",
       colSpeedCm: "Speed (cm/s)",
@@ -2576,27 +2602,32 @@ export const LABELS: Record<Locale, LabelTable> = {
       answerShow: "Show the answers",
       answerHide: "Hide the answers",
       titleStops: "When the wind stops, every mode turns at rate f and fades",
-      subStops: "Still water at depth H. At t = 0 the wind stops, and the layer still carries the current it made.",
+      stopsBottomStill: "Still water at depth H.",
+      stopsBottomFloor: "The sea floor is at depth H.",
+      stopsWindEndless: "At t = 0 the wind stops, and the layer still carries the current the wind made.",
+      stopsWindFromRest: "The wind blows over water at rest and stops at t = 0; the layer still carries the current the wind made.",
+      stopsWindFinite: "The wind blows, then stops at t = 0; the layer still carries the current the wind made.",
       stopsLead: "After the wind stops",
       stopsEquation: "W_t = −i f W + A W_zz",
       stopsConditions: "W_z(0) = 0,   W(−H) = 0",
       stopsLeadWind: "The wind blows, then stops",
-      stopsConditionsWind: "W_z(0) = τ/(ρA), then 0 after the stop,   W(−H) = 0",
+      stopsConditionsWind: "W_z(0) = τ/(ρA) while the wind blows, then 0,   W(−H) = 0",
       stopsEquationTilt: "W_t = −i f W + A W_zz + i g s",
-      stopsSymbolsTilt: "{base} · g: gravity · s: how many metres the sea surface falls per metre to the north",
+      stopsSymbolsTilt: "{base} · g: gravity · s: how many meters the sea surface falls per meter to the north",
       stopsEigen: "λₙ = −(2n+1)² k − i f,   k = Aπ²/(4H²)",
-      stopsSymbols: "W = φ(z) e^(λt) with φₙ = cos(μₙ z), μₙ = (2n+1)π/(2H), n = 0, 1, 2, … · H: depth of the layer · z: height, 0 at the surface · t: time since the wind stopped (seconds in the equations; the clock, k and λ are shown per hour) · f = 2Ω sin(latitude): the spin · d = √(2A/|f|): Ekman depth · τ: wind stress, pointing north · ρ = 1025 kg/m³: density of seawater · W_t, W_z: derivatives in t and z",
+      stopsSymbols: "W = u + iv: velocity (u east, v north) · mode: a solution φₙ(z) e^(λₙt) that keeps its shape with no wind on a flat sea, φₙ = cos(μₙ z), μₙ = (2n+1)π/(2H), n = 0, 1, 2, … · H: depth of the layer · z: height, 0 at the surface · t: time, 0 when the wind stops (seconds in the equations, hours on screen) · f = 2Ω sin(latitude): the spin (Ω: rotation rate) · d = √(2A/|f|): Ekman depth · τ: wind stress, pointing north · ρ = 1025 kg/m³: density of seawater · W_t, W_z: derivatives in t and z",
       sliderH: "Layer depth H",
-      sliderBlow: "Wind blew for",
-      valueBlow: "{v} h",
+      sliderBlow: "Wind blew",
+      valueBlow: "for {v} h",
       blowForever: "until steady",
-      blowNote: "At the stop mode n = 0 has {p}% of its steady size. Restart, then Play to watch the wind at work.",
-      blowNoteForever: "By the stop the current has settled and no longer changes.",
+      blowNote: "When the wind stops, mode n = 0 has {p}% of its steady size. Restart, then Play to watch.",
+      blowNoteOver: "When the wind stops, mode n = 0 has {p}% of its steady size: it turns while it grows, and overshoots. Restart, then Play to watch.",
+      blowNoteForever: "The wind blew until the current no longer changed.",
       sliderTilt: "Sea tilt",
       valueTilt: "{v} cm per 100 km",
       tiltFlat: "flat",
       tiltNoteFlat: "On a flat sea gravity pushes nothing sideways, so g is not in the equation.",
-      tiltNote: "The sea is lower in the north: gravity keeps a current going {angle}° to the {side} of downhill (dotted). The tilt is drawn far too steep.",
+      tiltNote: "The sea is lower in the north: gravity keeps a current going (dotted), at the surface {angle}° to the {side} of downhill. The tilt is drawn far too steep.",
       tiltNoteEquator: "The sea is lower in the north: gravity keeps a current going straight downhill (dotted). The tilt is drawn far too steep.",
       markStop: "wind stops",
       chartModes: "Eigenvalues λₙ",
@@ -2609,7 +2640,6 @@ export const LABELS: Record<Locale, LabelTable> = {
       tickK: "−k",
       tickMk: "−{m}k",
       noteModes: "Every λₙ lies on the line Im λ = −f, so all modes turn at the same rate; the real parts −k, −9k, −25k say how fast each one fades.",
-      modeTableCaption: "The modes of the wind's current at t = {t} h",
       colMode: "Mode",
       colLambdaHour: "λₙ (per hour)",
       colFades: "Fades by e in",
@@ -2620,12 +2650,12 @@ export const LABELS: Record<Locale, LabelTable> = {
       hoursValue: "{v} h",
       lambdaMinus: "{re} − {im}i",
       lambdaPlus: "{re} + {im}i",
-      oneLayerLine: "The slowest mode, n = 0, is the simulator's one-layer model: w′ = (−k − i f) w for its velocity w = u + iv, with k = {k} and f = {f} per hour, one turn every {T} h.",
+      oneLayerLine: "The slowest mode, n = 0, has the form of the simulator's one-layer model: w′ = (−k − i f) w (w = u + iv: its velocity), with k = {k} and f = {f} per hour, one turn every {T} h.",
       oneLayerEquator: "On the equator f = 0: the modes fade without turning; the slowest has k = {k} per hour.",
       openSimulator: "Open it in the simulator",
       simulatorOutOfRange: "Its k is beyond the simulator's slider (at most 0.1 per hour).",
       simulatorEarthOnly: "The simulator turns with the Earth, so it cannot show this world.",
-      noteStops3d: "Each arrow is the current at one depth now, to scale: the rim is 5 cm/s (8 m/s for the wind). Dashed: the current when the wind stops.",
+      noteStops3d: "Each arrow is the current at one depth now, to scale: the disk's rim is {speed} cm/s ({wind} m/s for the wind). Dashed curve: the current when the wind stops (t = 0).",
       keysHintSpiral: "Keys: 9 7 6 or 1–4 simulator · ← → views · Q answers · F full screen",
       keysHintStops: "Keys: 9 7 6 or 1–4 simulator · ← → views · Space play/pause · R restart · [ ] speed · F full screen",
     },

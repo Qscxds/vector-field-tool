@@ -12,11 +12,11 @@ import { trimFixed } from "@/lib/ocean/format";
 import { WORLD_ORDER } from "@/lib/ocean/worlds";
 import { noFocus } from "./ui";
 
-/** Earth, Mars or the Moon: whose spin (and, on a tilted sea, whose gravity). */
-export function WorldControl({ L, c, dispatch }: { L: LabelTable; c: EkmanControls; dispatch: Dispatch<EkmanAction> }) {
+/** Earth, Mars or the Moon: whose spin and, where the sea can be tilted (not `flat`), whose gravity. */
+export function WorldControl({ L, c, dispatch, flat }: { L: LabelTable; c: EkmanControls; dispatch: Dispatch<EkmanAction>; flat: boolean }) {
   const e = L.ekman;
   return (
-    <Choice label={e.worldLabel} note={worldFactsText(L, c.world, c.wind)}>
+    <Choice label={e.worldLabel} note={worldFactsText(L, c.world, c.wind, flat)}>
       {WORLD_ORDER.map((id) => (
         <button onMouseDown={noFocus} key={id} type="button" aria-pressed={id === c.world} onClick={() => dispatch({ type: "controls", patch: { world: id } })}>
           {worldName(L, id)}
@@ -58,7 +58,7 @@ export function ColumnBar({ L, camera, dispatch }: { L: LabelTable; camera: Came
         <button onMouseDown={noFocus} type="button" className="oc-btn oc-step" aria-label={e.zoomOut} title={e.zoomOut} onClick={() => dispatch({ type: "zoom", factor: 1 / ZOOM_STEP })}>
           −
         </button>
-        <button onMouseDown={noFocus} type="button" className="oc-zoomvalue" aria-label={e.zoomReset} title={e.zoomReset} onClick={() => dispatch({ type: "zoom", factor: 1 / camera.zoom })}>
+        <button onMouseDown={noFocus} type="button" className="oc-zoomvalue" title={e.zoomReset} onClick={() => dispatch({ type: "zoom", factor: 1 / camera.zoom })}>
           {fill(e.zoomValue, { v: trimFixed(camera.zoom, 2) })}
         </button>
         <button onMouseDown={noFocus} type="button" className="oc-btn oc-step" aria-label={e.zoomIn} title={e.zoomIn} onClick={() => dispatch({ type: "zoom", factor: ZOOM_STEP })}>
