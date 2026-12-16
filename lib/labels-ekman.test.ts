@@ -231,7 +231,7 @@ describe("the words of round 18: the hours of wind, the tilted sea", () => {
     expect(note({ tilt: 3, lat: -30 })).toContain("at the surface 76° to the left of downhill");
     expect(note({ tilt: 3, lat: 0 })).toContain("gravity (Earth: g = 9.82 m/s²) keeps a current going straight downhill");
     expect(note({ tilt: 3, spin: 0 })).toContain("straight downhill");
-    // Whose gravity it is: the world's last chosen.
+    // Whose gravity it is: the preset's.
     expect(tiltNoteText(zh, stopsModel(on("moon", { tilt: 3 })), "moon")).toContain("重力（月球 g = 1.62 m/s²）");
   });
 });

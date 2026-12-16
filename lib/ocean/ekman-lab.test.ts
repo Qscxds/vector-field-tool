@@ -367,7 +367,7 @@ describe("the wind stops", () => {
     // Nothing the clock shows is faster, at any depth: 12 h of wind, a tilted sea, 48 h after it.
     const m = stopsModel({ ...EKMAN_DEFAULTS, blow: 12, tilt: 1.5, lat: 60 });
     for (let t = -12; t <= 48; t += 0.5) for (let depth = 0; depth < 100; depth += 10) expect(cAbs(m.at(depth, t))).toBeLessThan(m.strongest);
-    // After an endless wind the fastest is the stop itself: the surface arrow starts on the rim.
+    // After an endless wind the fastest is the stop itself (its arrow starts on the rim when it is over 5 cm/s).
     const steady = stopsModel(EKMAN_DEFAULTS);
     expect(cAbs(steady.at(0, 0))).toBeCloseTo(steady.strongest, 12);
   });

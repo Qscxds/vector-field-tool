@@ -112,7 +112,10 @@ export type EkmanControls = {
   H: number;
   /** The rotation Ω as a multiple of the Earth's: 1 is the Earth, 0 no rotation. */
   spin: number;
-  /** The world last chosen: whose gravity pulls on a tilted sea. Its preset is on while `spin` is its own. */
+  /**
+   * The world last chosen, or the Earth again once the slider has reached or passed 1: whose gravity pulls on
+   * a tilted sea. Its preset is on while `spin` is its own.
+   */
   world: WorldId;
   /** How long the wind blew before it stopped, hours; Infinity: until the current was steady. */
   blow: number;

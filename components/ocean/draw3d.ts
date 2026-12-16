@@ -366,9 +366,17 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
     ctx.globalAlpha = 1;
   }
 
-  // The words at the Ekman depth's arrow, under the surface's own; and the sentence where there is no current,
-  // in the middle of the column, or from above, where that is the surface centre, below it.
+  // The Ekman depth's name on the ruler (where `label` writes it: slid in from the picture's edge); the words at
+  // that depth's arrow, under the surface's own; and the sentence where there is no current, in the middle of
+  // the column, or from above, where that is the surface centre, below it.
+  const xRuler = Math.max(xL, fs * 4);
   const deep = d && d.depth <= COLUMN_DEPTH ? { from: at3(0, 0, zOf(d.depth)), tip: tipAt(at!(d.depth), d.depth) } : null;
+  const nameWidth = d ? widthOf(d.name, 700, fs) : 0;
+  const dName: Name | null = d && deep ? { text: d.name, x: Math.max(xRuler - fs * 0.55 - nameWidth / 2, 3 + nameWidth / 2), y: deep.from.y, w: nameWidth, h: fs * 0.85, alpha: 1 } : null;
+  if (dName) {
+    dName.alpha = upright * clear(dName);
+    taken.push(dName);
+  }
   const left = d && deep ? nameOf(d.left, deep.tip, o.turn, 0, 0, deep.from, names) : null;
   if (left && deep) {
     left.alpha = upright * ramp((deep.from.y - origin.y) / fs, 1.5, 2.5) * clear(left);
@@ -389,14 +397,12 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
   };
 
   // The axis, and the depths along the column's left side (inside the picture when zoomed in).
-  const xRuler = Math.max(xL, fs * 4);
   ctx.globalAlpha = upright;
   if (upright > 0) {
     ctx.strokeStyle = INK.axis;
     ctx.lineWidth = 1.2;
     line(origin, at3(0, 0, zEnd));
     const step = depthStep((COLUMN_HEIGHT / COLUMN_DEPTH) * frame.scale, fs * 1.9);
-    const dY = d && d.depth <= COLUMN_DEPTH ? yAt(zOf(d.depth)) : null;
     for (let m = step; m <= COLUMN_DEPTH; m += step) {
       const y = yAt(zOf(m));
       // Set for every mark: the number's white halo leaves its own stroke behind.
@@ -404,23 +410,23 @@ export function drawColumn(ctx: CanvasRenderingContext2D, w: number, h: number, 
       ctx.lineWidth = 1;
       line({ x: xRuler - fs * 0.35, y }, { x: xRuler, y });
       // A depth's number gives way to the Ekman depth's when the two would touch.
-      if (dY !== null && Math.abs(y - dY) < fs * 1.05) continue;
+      if (dName && Math.abs(y - dName.y) < fs * 1.05) continue;
       const text = o.labels.depthTick(-m);
       const width = widthOf(text, 400, names);
       ctx.globalAlpha = upright * clear({ x: xRuler - fs * 0.55 - width / 2, y, w: width, h: names * 0.85 });
       label(ctx, text, { x: xRuler - fs * 0.55, y }, names, INK.muted, "right", "middle", 400);
       ctx.globalAlpha = upright;
     }
-    if (d && dY !== null) {
+    if (dName) {
+      const y = dName.y;
       ctx.strokeStyle = NAVY;
       ctx.lineWidth = 1.2;
-      line({ x: xRuler - fs * 0.45, y: dY }, { x: xRuler + fs * 0.45, y: dY });
+      line({ x: xRuler - fs * 0.45, y }, { x: xRuler + fs * 0.45, y });
       ctx.setLineDash([2, 5]);
-      line({ x: xRuler + fs * 0.45, y: dY }, { x: frame.cx, y: dY });
+      line({ x: xRuler + fs * 0.45, y }, { x: frame.cx, y });
       ctx.setLineDash([]);
-      const width = widthOf(d.name, 700, fs);
-      ctx.globalAlpha = upright * clear({ x: xRuler - fs * 0.55 - width / 2, y: dY, w: width, h: fs * 0.85 });
-      label(ctx, d.name, { x: xRuler - fs * 0.55, y: dY }, fs, NAVY, "right", "middle");
+      ctx.globalAlpha = dName.alpha;
+      label(ctx, dName.text, dName, fs, NAVY, "center", "middle");
       ctx.globalAlpha = upright;
     } else if (d) {
       // Inside the near edge of the column's foot; under it when the column is seen from the side.
