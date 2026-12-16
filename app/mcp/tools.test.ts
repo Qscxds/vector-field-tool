@@ -1530,6 +1530,36 @@ describe("query_solution (round N)", () => {
     expect(r.scene.trajectories![1].status).toBe("left_box");
   });
 
+  it("[core-fix] a target exactly at the end of tSpan is answered: y(20) = 20 + 70 e^-2 = 29.4735 with the default tSpan 20", async () => {
+    for (const locale of ["en", "zh"] as const) {
+      const r = await call("query_solution", { mode: "first", expr: "-0.1*(y - 20)", t0: 0, y0: 90, tMin: 0, tMax: 20, yMin: 0, yMax: 100, target: { kind: "t", value: 20 }, locale });
+      expect(r.isError).toBeFalsy();
+      expect(r.scene.query!.note).toBe("ok");
+      expect(r.scene.query!.hits).toHaveLength(1);
+      const [hit] = r.scene.query!.hits;
+      expect(Math.abs(hit.y - (20 + 70 * Math.exp(-2)))).toBeLessThanOrEqual(hit.error.position);
+      expect(hit.error.position).toBeLessThan(1e-3);
+      expect(r.text).toMatch(/\nt = 20[,，] ?y = 29\.473[0-9]* ?[（(]±/);
+      expect(r.text).not.toContain(labels(locale).tool.queryNotReached);
+    }
+  });
+
+  it("[core-fix] a target on the edge of the stop box is the solution's value there, and the end of the direction agrees: y(60) = e^3 = 20.0855", async () => {
+    // The default range [-3, 3] makes the stop box [-60, 60]; the chord of the last step gave 20.214389 (±6.3e-4).
+    const r = await call("query_solution", { mode: "first", expr: "0.05*y", t0: 0, y0: 1, tSpan: 100, target: { kind: "t", value: 60 } });
+    expect(r.scene.query!.note).toBe("ok");
+    expect(r.scene.query!.hits).toHaveLength(1);
+    const [hit] = r.scene.query!.hits;
+    expect(Math.abs(hit.y - Math.exp(3))).toBeLessThanOrEqual(hit.error.position);
+    expect(hit.error.position).toBeLessThan(1e-3);
+    const forward = r.scene.trajectories![0];
+    expect(forward.status).toBe("left_box");
+    expect(forward.tEnd).toBeCloseTo(60, 9);
+    expect(forward.points.at(-1)).toEqual({ x: hit.x, y: hit.y });
+    expect(r.text).toMatch(/\nt = 60, y = 20\.08[0-9]* \(±/);
+    expect(r.text).toMatch(/Forward \(t increasing\): reached t = 60, end point \(t, y\) = \(60, 20\.08[0-9]*\), stopped after running 20 times beyond the entered range\./);
+  });
+
   it("kind t on a system is the time: the harmonic solution at t = pi is (-1, 0); beyond the span it is stopped_before_target", async () => {
     const r = await call("query_solution", { mode: "system", f: "y", g: "-x", x0: 1, y0: 0, tSpan: 10, target: { kind: "t", value: Math.PI } });
     expect(r.scene.query!.note).toBe("ok");
@@ -1601,6 +1631,46 @@ describe("query_solution (round N)", () => {
       expect(r.scene.trajectories!.every((leg) => leg.status === "completed" && leg.steps > 0)).toBe(true);
       expect(r.text).not.toContain(labels(locale).status.reached_equilibrium);
     }
+  });
+});
+
+describe("query_solution: crossings inside a step, limits, the ± ([core-fix])", () => {
+  // Its own client, so that these calls do not use up the default limiter's minute for the tests below.
+  let own: Client;
+  beforeAll(async () => {
+    own = await connect({ limiter: new SlidingWindowLimiter(10_000, 60_000) });
+  });
+
+  it("[core-fix] a height passed going up and coming down is passed twice: x'' = -9.8 from 0 at 10 is at 5 at t = (10 ± sqrt 2)/9.8", async () => {
+    for (const locale of ["en", "zh"] as const) {
+      const r = await call("query_solution", { mode: "second", equation: "x'' = -9.8", x0: 0, xp0: 10, target: { kind: "x", value: 5 }, locale }, own);
+      expect(r.isError).toBeFalsy();
+      expect(r.scene.query!.note).toBe("ok");
+      const times = [(10 - Math.SQRT2) / 9.8, (10 + Math.SQRT2) / 9.8];
+      expect(r.scene.query!.hits).toHaveLength(2);
+      r.scene.query!.hits.forEach((hit, i) => expect(Math.abs(hit.t - times[i])).toBeLessThan(1e-4));
+      expect(r.text).toMatch(/t = 0\.8761/);
+      expect(r.text).toMatch(/t = 1\.1647/);
+      expect(r.text).not.toContain(labels(locale).tool.queryNotReached);
+    }
+  });
+
+  it("[core-fix] a limit is approached and not reached: dy/dt = -2(y - 20) from 90 at y = 20", async () => {
+    for (const locale of ["en", "zh"] as const) {
+      const r = await call("query_solution", { mode: "first", expr: "-2*(y - 20)", t0: 0, y0: 90, yMin: 0, yMax: 100, target: { kind: "y", value: 20 }, locale }, own);
+      expect(r.isError).toBeFalsy();
+      expect(r.scene.query!.note).toBe("not_reached_in_span");
+      expect(r.scene.query!.hits).toEqual([]);
+      expect(r.text).toContain(labels(locale).tool.queryNotReached);
+    }
+  });
+
+  it("[core-fix] the ± is the integration's, not a whole step's: y(2) = 20 + 70 e^-0.2 = 77.3112 for dy/dt = -0.1(y - 20)", async () => {
+    const r = await call("query_solution", { mode: "first", expr: "-0.1*(y - 20)", t0: 0, y0: 90, yMin: 0, yMax: 100, target: { kind: "t", value: 2 } }, own);
+    const [hit] = r.scene.query!.hits;
+    expect(Math.abs(hit.y - (20 + 70 * Math.exp(-0.2)))).toBeLessThanOrEqual(hit.error.position);
+    expect(hit.error.position).toBeLessThan(1e-3); // it was 12.7
+    expect(r.text).toMatch(/\nt = 2, y = 77\.311[0-9]* \(±[0-9.]+e-4\)/);
   });
 });
 

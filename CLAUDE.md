@@ -96,7 +96,8 @@ then-current status; use the current section for superseding decisions. Widget v
   is decided by the POSITION only, never by speed; 'reached_equilibrium' applies only to autonomous
   systems (including the ty coordinate mode), relative to the
   problem's reference speed; the adaptive step is capped at h*L <= 1 so sinks are actually
-  reached; box exits and arc-length stops are cut exactly; statuses completed / left_box /
+  reached; box exits and arc-length stops are cut exactly (on the chord of the last step: not a point
+  of the solution; `outside` is the accepted state beyond the box); statuses completed / left_box /
   reached_equilibrium / blew_up / singular / domain_edge / arc_length / max_steps; optional
   `checkpoint` for wall-clock budgets), `jacobian` (+ `jacobianWithError`), `classify` (trace/det
   classification; `caveat` is a key: center / nonHyperbolic / notFinite / repeatedRoot; optional
@@ -129,11 +130,25 @@ then-current status; use the current section for superseding decisions. Widget v
   by re-integrating from the start to exactly t*, an unreachable t* is `stopped_before_target`
   with the leg's status saying why; a coordinate target x = c / y = c brackets every sign change
   of the stored polyline and solves the crossing time by Brent IN TIME, every trial re-integrated
-  from the accepted bracket-left state, never interpolated; errors are ESTIMATES:
-  `TOLERANCE_SAFETY` (10) x (atol + rtol |p|) plus |dp/dt| x the final bracket width;
+  from the accepted bracket-left state, never interpolated; a target exactly at the end of the span or
+  on the border is no sign change: `endsOnTarget` (the gap measured in time, the t axis of a first-order
+  equation read off the clock) decides it, and a direction that left the box ends where the solution
+  meets the border (`withSolvedExit`), never at the integrator's chord cut; a pass and a return WITHIN
+  one step (a ball at half its height) are found at the coordinate's turning points, and a turning
+  point ON the value is ONE hit, its error measured by a run with `REFINEMENT` times smaller
+  tolerances; a LIMIT is not reached (`sidesOf`: where coordinate = value is a constant solution, only
+  a failure of uniqueness, `lipschitzProbe`, lets another solution arrive; in an equation with t a
+  solution that stays within the integrator's noise of the value until the end has not been shown to
+  pass it); re-integrations (`revisit`) run without stop rules; errors are ESTIMATES:
+  `TOLERANCE_SAFETY` (10) x (atol + rtol |p|) plus |dp/dt| x the time error (the final bracket width;
+  at a turning point how long the coordinate stays within the tolerance);
   `timeUncertainty(hit)` = max(bracket, position error / speed) is what the shells display; the
   note is always a key: ok / not_reached_in_span / stopped_before_target /
-  possibly_more_beyond_span (>= 3 hits in a COMPLETED direction) / target_is_start).
+  possibly_more_beyond_span (>= 3 hits in a COMPLETED direction) / target_is_start),
+  `turning-points` (2026-12-16, for `query` only: where a coordinate turns around INSIDE an accepted
+  step: `rateOverStep` the quartic through its rate at five places, `turningTimes` its sign changes,
+  `dwellTime` / `turningShift` the time errors there; it says only WHERE to look, every state that is
+  decided on or reported is integrated).
 - `lib/series/` (round 12, pure like lib/core and in lib/architecture.test.ts's PURE_DIRS, but OUTSIDE
   the frozen kernel: new EXACT machinery the user asked for, nothing of lib/core changed) the
   power-series and solution-formula mathematics. `rational` (Q and Gaussian rationals on BigInt;
@@ -817,6 +832,24 @@ numerical mechanism and no threshold changed.
 stop using the existing static `mentionsTime` rule, with derived integration and query regressions.
 No numerical threshold is changed; the freeze continues for unrelated numerical mechanisms.
 
+2026-12-16 narrow exception explicitly authorized by the user ([core-fix]): two old errors of
+`querySolution`. A target exactly at the end of the span was "not reached" (the stored t had stopped at
+19.999999999999996 for 20), and one on the border of the stop box was answered with the chord's cut point
+(y(60) = 20.214 for e^3 = 20.086). No threshold is changed and no numerical mechanism added: the end counts
+within the crossing search's own time resolution, the exit is solved by that same search, and
+`integrate.ts` only reports the accepted state outside the box. Away from those two places (and the exit
+point a direction out of the box reports) every answer is bit-identical; the freeze continues.
+
+The same day, a second narrow exception explicitly authorized by the user ([core-fix]): four more old
+errors of `querySolution`. (A) Two crossings inside one step were missed: a ball thrown up at 10 m/s "never
+reached" 4 or 5 m. (B) A limit was said to be reached, several times, from rounding: y = 20 for dy/dt =
+-2(y - 20). (C) The ± was a whole step wide: 77.311 ± 12.7. (D) A re-integration over part of a step
+stopped for "equilibrium": zeros of x'' + 0.3x' + x = 0 off by up to 0.7. New: lib/core/turning-points.ts
+and the five constants of `query.ts` below. No existing threshold is changed, no other kernel function is
+touched, and where a direction ends is bit-identical. What (B) gives up, in equations that mention t only:
+crossings of a value within about 1e-8 of the solution's limit are not reported (the integrator's noise is
+as large). The freeze continues.
+
 `lib/core` gets NO new numerical machinery and NO threshold changes. The constants below were chosen
 by agents during the J rounds (equilibria / uniqueness / non-autonomous / second-order and the three
 review-and-fix rounds); they are unverified heuristics that may only change when a real classroom
@@ -866,6 +899,11 @@ failure drives it, with a derived test for that failure. The extreme-box open qu
 - `jacobian.ts`: `JACOBIAN_TRUNCATION_TARGET` 1e-7 truncation fraction the step is shrunk to;
   `JACOBIAN_STEP_HALVINGS` 20 most quarterings; `ROUNDING_SAFETY` 4 factor on the rounding bound;
   `EDGE_HALVINGS` 1000 deepest step halving for a column at a domain edge at coordinate 0.
+- `query.ts` (2026-12-16): `REFINEMENT` 100 how many times smaller the tolerances of the run are that
+  measures the error at a turning point; `WELL_KNOWN` 1e-3 of the coordinate's size the two runs must
+  agree to for a touch; `TURN_STEPS` 4 stored points within the tolerance of the value beyond which the
+  solution rests there and does not turn; `STANDSTILL` 1e-10 relative noise of a difference; `APPROACH`
+  1000 times as far a solution must have been from a value it rests on.
 - `classify.ts`: no numerical constants of its own (`zeroFloor` is the Jacobian's per-entry error).
 - `detect-form.ts`: `TOL_ALGEBRAIC` 1e-8 identities evaluated directly; `TOL_DERIVATIVE` 1e-6
   identities with estimated derivatives; `MIN_SAMPLES` 5 usable samples for a verdict.

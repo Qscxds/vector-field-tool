@@ -164,6 +164,25 @@ describe("stop conditions", () => {
     expect(last(diag).x).toBeCloseTo(0.5, 9);
   });
 
+  it("a cut step keeps the accepted state outside the box, which the cut point is only a chord of", () => {
+    // x = e^t leaves x = 2 at t = ln 2. The state outside is on the solution; the cut lies on the straight
+    // line to it, above the convex curve, so it meets the border too early.
+    const box = { x: { min: -2, max: 2 }, y: { min: -1, max: 1 } };
+    const growth = compileSystem({ f: "x", g: "0" });
+    for (const tr of [integrateAdaptive(growth, { x: 1, y: 0 }, 10, { box }), integrateRK4(growth, { x: 1, y: 0 }, 10, { h: 0.3, box })]) {
+      expect(tr.status).toBe("left_box");
+      const { point, time } = tr.outside!;
+      expect(point.x).toBeGreaterThan(2);
+      expect(Math.abs(point.x / Math.exp(time) - 1)).toBeLessThan(1e-3);
+      expect(last(tr).x).toBeCloseTo(2, 12);
+      expect(tr.times[tr.times.length - 1]).toBeLessThan(Math.LN2);
+      expect(time).toBeGreaterThan(Math.LN2);
+    }
+    // No cut, no such state: the span completed, or the start itself is outside.
+    expect(integrateAdaptive(growth, { x: 1, y: 0 }, 0.5, { box })).not.toHaveProperty("outside");
+    expect(integrateAdaptive(growth, { x: 3, y: 0 }, 0.5, { box })).not.toHaveProperty("outside");
+  });
+
   it("detects arrival at an equilibrium", () => {
     // |v| = sqrt(2) e^{-t} drops below 1e-8 near t = 18.8, long before tSpan = 100.
     const tr = integrateRK4(compileSystem({ f: "-x", g: "-y" }), { x: 1, y: 1 }, 100, { h: 0.01 });
