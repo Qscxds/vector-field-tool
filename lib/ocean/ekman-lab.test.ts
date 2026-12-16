@@ -130,6 +130,17 @@ describe("the steady wind", () => {
     expect(cAbs(spiralModel({ ...EKMAN_DEFAULTS, world: "mars" })!.M)).toBeCloseTo(1.374177, 5);
   });
 
+  it("solves the friction profiles with the world's own spin", () => {
+    // (A W′)′ = i f W with A = 0.02 + 0.18 e^(z/40) at 30°, by finite differences on two grids outside this
+    // repository: the Earth 3.0881 cm/s at 52.71°, Mars 3.1397 at 52.78°, the Moon 24.9483 at 57.90°.
+    const at = (world: "earth" | "mars" | "moon") => spiralModel({ ...EKMAN_DEFAULTS, world, profile: "weaker" })!;
+    expect((["earth", "mars", "moon"] as const).map((w) => at(w).surfaceSpeed * 100)).toEqual([expect.closeTo(3.0881, 3), expect.closeTo(3.1397, 3), expect.closeTo(24.9483, 3)]);
+    expect((["earth", "mars", "moon"] as const).map((w) => at(w).surfaceAngle)).toEqual([expect.closeTo(52.7146, 2), expect.closeTo(52.7829, 2), expect.closeTo(57.9026, 2)]);
+    // Theorem 2 holds there as well: 36.595 m²/s, 90° to the right.
+    expect(cAbs(at("moon").M)).toBeCloseTo(36.595, 2);
+    expect(at("moon").transportAngle).toBeCloseTo(90, 3);
+  });
+
   it("knows the slides' case, whatever the depth looked at", () => {
     expect(isReference(EKMAN_DEFAULTS)).toBe(true);
     const elsewhere: EkmanControls = { ...EKMAN_DEFAULTS, probe: 80, H: 150, blow: 12, tilt: 2 };
@@ -217,11 +228,13 @@ describe("the wind stops", () => {
     expect(m.amplitude(0, 0)).toBeCloseTo(0.0340211, 7);
     // After 12 h more: e^{−0.0888264 · 12} = 0.344412 of it.
     expect(m.amplitude(0, 12)).toBeCloseTo(0.0117173, 7);
+    // Half-way through the wind 1.161662 of the steady size: the table counts up while it blows.
+    expect(m.amplitude(0, -6)).toBeCloseTo(0.0293967, 7);
     expect(m.at(40, -12)).toEqual({ re: 0, im: 0 });
     // The dashed curve of every frame is the current at the stop, cached per depth.
     const params = { A: 0.1, f: coriolisSI(30), tau: windStressFromSpeed(8), H: 100 };
     const series = layerSeries(params, MODE_TERMS, 12 * 3600);
-    for (const depth of [0, 35, 100]) {
+    for (const depth of [0, 35, 35.25, 100]) {
       expect(m.at(depth, 0)).toEqual(seriesAt(series, -depth, 0));
       expect(m.at(depth, 0)).toBe(m.at(depth, 0));
       expect(m.at(depth, -5)).toEqual(seriesAt(series, -depth, -5 * 3600));
@@ -318,6 +331,10 @@ describe("the Ekman views' state", () => {
     const end = ekmanReducer(s, { type: "tick", dt: 1000 });
     expect(ekmanReducer(end, { type: "togglePlay" })).toMatchObject({ t: -12, playing: true });
     expect(ekmanReducer({ ...s, t: -10 }, { type: "controls", patch: { blow: 2 } }).t).toBe(0);
+    // A view entered again opens at the stop, paused, with its wind kept: not where the clock was left,
+    // nor at the wind's first hour.
+    expect(s).toMatchObject({ t: -6, playing: true });
+    expect(ekmanReducer(s, { type: "enter" })).toMatchObject({ t: 0, playing: false, controls: { blow: 12 } });
     expect(clockStart({ blow: Infinity })).toBe(0);
   });
 

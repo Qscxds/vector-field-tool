@@ -290,14 +290,29 @@ describe("a wind that blew for a finite time (round 18)", () => {
       expect(at(z, -T)).toEqual({ re: 0, im: 0 });
       expect(at(z, -T - 3600)).toEqual({ re: 0, im: 0 });
     }
-    // λ_0 T = −(2.4674011e-5 + 7.2921159e-5 i) · 43200 = −1.065917 − 3.150194 i: nearly half a turn, so
-    // 1 − e^{λ_0 T} = 1 + 0.344412 · (cos, sin)(0.008601) and the mode is LARGER than its steady size.
+    // λ_0 T = −(2.4674011e-5 + 7.2921159e-5 i) · 43200 = −1.065917 − 3.150194 i: just over half a turn, so
+    // 1 − e^{λ_0 T} = 1 + 0.344412 · (cos, −sin)(0.008601) and the mode is LARGER than its steady size.
     expect(cAbs(windShare(0, T, L))).toBeCloseTo(1.3444023, 7);
     expect(windShare(3, Infinity, L)).toEqual({ re: 1, im: 0 });
     expect(modeAmplitude(0, -T, L, T)).toBe(0);
     expect(modeAmplitude(0, 0, L, T)).toBeCloseTo(1.3444023 * cAbs(modeCoefficient(0, L)), 8);
     // 12 h later it has faded by e^{−1.065917} = 0.344412.
     expect(modeAmplitude(0, T, L, T) / modeAmplitude(0, 0, L, T)).toBeCloseTo(0.344412, 6);
+    // After 6 h of wind λ_0 t = −0.532959 − 1.575097 i, a quarter turn: 1 − e^{λ_0 t} = 1.002524 +
+    // 0.586859 i, so the mode is 1.161662 of its steady size, on its way to 1.344402.
+    expect(modeAmplitude(0, -T / 2, L, T) / cAbs(modeCoefficient(0, L))).toBeCloseTo(1.161662, 5);
+  });
+
+  it("grows from rest without a jump, the modes beyond the sum included", () => {
+    // No start is faster than the exact one, 2 (τ/ρ) √(t / (π A)) = 1.951220e-4 · √(0.001 / 0.0314159) =
+    // 3.4812e-5 m/s after a millisecond at the worst corner (the pole, A = 0.01, H = 200 m). Without the
+    // remainder 2.45% of the steady 0.0802 m/s, 1.97e-3 m/s, would be there at once.
+    const P: LayerParams = { A: 0.01, H: 200, f: coriolisSI(90), tau: 0.1 };
+    const corner = layerSeries(P, MODE_TERMS, T);
+    expect(cAbs(seriesAt(corner, 0, -T + 1e-3))).toBeLessThan(3.4812e-5);
+    // A minute after the wind began: (i τ/ρ) / √(π A) · ∫₀⁶⁰ e^{−i f s} s^{−1/2} ds = 0.852714 cm/s (the same
+    // integral for 0.09984 N/m² by quadrature: 0.851350).
+    expect(cAbs(seriesAt(corner, 0, -T + 60)) * 100).toBeCloseTo(0.8527, 3);
   });
 
   it("starts like water without a bottom: W(0, t) = (i τ/ρ) / √(π A) · ∫₀ᵗ e^{−i f s} s^{−1/2} ds", () => {
@@ -347,7 +362,7 @@ describe("a wind that blew for a finite time (round 18)", () => {
   });
 
   it("is the endless wind's layer after long enough: the rest is e^{−kT} of it", () => {
-    // T = 72 h: e^{−k T} = e^{−6.395504} = 1.6687e-3, and only mode 0 is left of the difference.
+    // T = 72 h: e^{−k T} = e^{−6.395504} = 1.6690e-3, and only mode 0 is left of the difference.
     const long = layerSeries(L, MODE_TERMS, 72 * 3600);
     const c0 = cAbs(modeCoefficient(0, L));
     for (const z of [0, -50]) {

@@ -372,7 +372,7 @@ export function stopsModel(c: StopsControls): StopsModel {
     period: f === 0 ? null : (2 * Math.PI) / Math.abs(f * 3600),
     start: clockStart(c),
     at: (depth, hours) => {
-      // Below the layer the water is still.
+      // Below the layer the water is still, or there is none: a tilted sea stands on the floor at H.
       if (depth > c.H) return ZERO;
       const W = windAt(depth, hours);
       return slope ? cAdd(W, slope.at(depth)) : W;

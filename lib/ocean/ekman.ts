@@ -182,7 +182,8 @@ export function profileAt(sol: ProfileSolution, z: number): C {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The wind stops (slide 11): a layer of depth H, still water below.
+// The wind stops (slide 11): a layer of depth H, W(−H) = 0 at its bottom: still water below or, when the
+// sea is tilted, the sea floor (gravity would push free water below H as well).
 
 export type LayerParams = { A: number; H: number; f: number; tau: number };
 
@@ -284,11 +285,12 @@ export function layerSeries(p: LayerParams, terms = MODE_TERMS, blow = Infinity)
  * W_s − Σ_{n<N} c_n cos(μ_n z), damped like mode N, the slowest of them. So t = 0 gives W_s exactly, and
  * later the sum errs by at most the remainder's size (under 2.5% of the steady surface current for
  * every slider setting) times e^{−(2N+1)² k t}, which falls by e within 10.1 s (A = 0.01, H = 200 m):
- * exact to many digits from a minute after the stop, and the page's clock moves in steps of 0.1 h = 360 s.
+ * exact to many digits from a minute after the stop. Dragging the clock moves it by 360 s, playing by
+ * 120 s a frame (60 frames a second at 2 h per second) and by 15 s at the slowest rate.
  *
  * After a wind of T = `blow` seconds the same sum runs with c_n (1 − e^{λ_n T}). While it still blows
- * (−T ≤ t < 0) the current is what the steady one lacks, W_s − Σ c_n cos(μ_n z) e^{λ_n (t + T)}, and
- * before that the water is at rest.
+ * (−T ≤ t < 0) the current is the steady one minus what it still lacks,
+ * W_s − Σ c_n cos(μ_n z) e^{λ_n (t + T)}, and before that the water is at rest.
  */
 export function seriesAt(s: LayerSeries, z: number, tSec: number): C {
   const blowing = tSec < 0;
